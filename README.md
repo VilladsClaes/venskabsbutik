@@ -24,6 +24,25 @@ npm run dev                  # åbn http://localhost:3000
 
 Admin ligger på **http://localhost:3000/admin**.
 
+### Import af venner
+
+Under **Admin → Kunder → Importér venner** kan du indsætte en lokalt klargjort
+tabulatorsepareret liste med én person pr. linje: `navn`, `e-mail`, `telefon`.
+Kun navnet er obligatorisk; lad de øvrige felter være tomme ved behov. Der kan
+behandles højst 200 personer ad gangen. Gennemgå forhåndsvisningen, og vælg
+udtrykkeligt de personer, der skal oprettes. Mulige dubletter på navn, e-mail
+eller telefon blokeres og skal afklares manuelt; eksisterende poster ændres ikke.
+Kontrollen gentages ved oprettelse.
+
+Der findes **ingen direkte kontaktforbindelse** til Outlook, Google Contacts eller
+OneNote (herunder sektionen „sort bog“). Eksportér eller transskriber derfor selv
+de ønskede oplysninger lokalt, og omform dem til formatet ovenfor. Denne import
+læser ikke noter, andre felter eller originale eksportfiler og synkroniserer ikke.
+Til en fremtidig automatisk forbindelse kræves særskilt implementering, relevante
+API-rettigheder og brugerens godkendelse. Opbevar eventuelle runtime-nøgler og
+tokens uden for kildekoden, f.eks. i miljøvariabler eller et sikkert secret store;
+læg aldrig eksportfiler med persondata i repositoryet.
+
 ### Nyttige kommandoer
 
 | Kommando | Gør |
