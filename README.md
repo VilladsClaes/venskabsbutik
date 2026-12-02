@@ -26,8 +26,17 @@ Admin ligger på **http://localhost:3000/admin**.
 
 ### Import af venner
 
-Under **Admin → Kunder → Importér venner** kan du indsætte en lokalt klargjort
-tabulatorsepareret liste med én person pr. linje: `navn`, `e-mail`, `telefon`.
+Under **Admin → Kunder → Importér venner** kan du vælge en CSV-eksport fra
+[Google Contacts](https://support.google.com/contacts/answer/7199294?hl=da) eller
+[Outlook](https://support.microsoft.com/en-us/outlook/people/import-or-export-contacts-in-outlook-using-a-csv-file).
+Filen skal være UTF-8-kodet og have overskrifter; vælg manuelt kolonnerne for
+navn (eventuelt fornavn og efternavn), e-mail og telefon. Filen læses kun i
+browseren; kun valgte felter sendes til serveren ved gennemgang. Andre felter,
+såsom noter, sendes ikke. Opdel større filer lokalt i højst 200 datalinjer med
+overskrifter i hver fil. Slet eller opbevar eksportfilen sikkert bagefter.
+
+Du kan også indsætte en lokalt klargjort tabulatorsepareret liste med én person
+pr. linje: `navn`, `e-mail`, `telefon`.
 Kun navnet er obligatorisk; lad de øvrige felter være tomme ved behov. Der kan
 behandles højst 200 personer ad gangen. Gennemgå forhåndsvisningen, og vælg
 udtrykkeligt de personer, der skal oprettes. Mulige dubletter på navn, e-mail
@@ -35,11 +44,15 @@ eller telefon blokeres og skal afklares manuelt; eksisterende poster ændres ikk
 Kontrollen gentages ved oprettelse.
 
 Der findes **ingen direkte kontaktforbindelse** til Outlook, Google Contacts eller
-OneNote (herunder sektionen „sort bog“). Eksportér eller transskriber derfor selv
-de ønskede oplysninger lokalt, og omform dem til formatet ovenfor. Denne import
-læser ikke noter, andre felter eller originale eksportfiler og synkroniserer ikke.
-Til en fremtidig automatisk forbindelse kræves særskilt implementering, relevante
-API-rettigheder og brugerens godkendelse. Opbevar eventuelle runtime-nøgler og
+OneNote (herunder sektionen „sort bog“). Transskriber ønskede OneNote-kontakter
+lokalt til listen ovenfor; fri tekst fortolkes ikke automatisk. Ingen import
+synkroniserer efterfølgende. En direkte forbindelse kræver særskilt
+implementering og OAuth-samtykke: Google People API kræver `contacts.readonly`,
+Outlook Graph kræver `Contacts.Read`, og OneNote Graph kræver `Notes.Read`.
+Kalenderens eksisterende adgang giver ikke disse rettigheder. Registrering af
+apps, aktivering af relevante API'er, korrekt callback-URI samt brugerlogin og
+samtykke mangler; OneNote kræver desuden valg af den rigtige sektion og sikker
+udtrækning af personer fra ustruktureret indhold. Opbevar eventuelle runtime-nøgler og
 tokens uden for kildekoden, f.eks. i miljøvariabler eller et sikkert secret store;
 læg aldrig eksportfiler med persondata i repositoryet.
 

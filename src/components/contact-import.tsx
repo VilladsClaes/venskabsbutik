@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { importContacts, previewContacts } from "@/app/admin/contact-import-actions";
 import { parseContactLines, type ImportContact } from "@/lib/contact-import";
+import { ContactCsvInput } from "./contact-csv";
 
 type Preview = Awaited<ReturnType<typeof previewContacts>>;
 
@@ -13,17 +14,14 @@ export function ContactImport() {
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
 
-  function review() {
+  function clearPreview() {
     setMessage("");
     setPreview(null);
     setSelected([]);
-    let contacts: ImportContact[];
-    try {
-      contacts = parseContactLines(text);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Listen kunne ikke læses.");
-      return;
-    }
+  }
+
+  function reviewContacts(contacts: ImportContact[]) {
+    clearPreview();
     startTransition(async () => {
       try {
         setPreview(await previewContacts(contacts));
@@ -31,6 +29,18 @@ export function ContactImport() {
         setMessage("Forhåndsvisningen mislykkedes. Prøv igen.");
       }
     });
+  }
+
+  function review() {
+    clearPreview();
+    let contacts: ImportContact[];
+    try {
+      contacts = parseContactLines(text);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Listen kunne ikke læses.");
+      return;
+    }
+    reviewContacts(contacts);
   }
 
   function submit() {
@@ -56,6 +66,9 @@ export function ContactImport() {
 
   return (
     <div className="space-y-4">
+      <ContactCsvInput disabled={pending} onReview={reviewContacts} onChange={clearPreview} />
+      <hr />
+      <h2 className="font-bold">Eller indsæt en klargjort liste</h2>
       <label className="block font-semibold" htmlFor="contacts">Kontakter (én linje pr. person)</label>
       <p className="text-sm">Adskil navn, e-mail og telefon med tabulator. E-mail og telefon kan være tomme. Maks. 200 linjer.</p>
       <textarea id="contacts" className="input min-h-48 w-full" value={text} disabled={pending}
