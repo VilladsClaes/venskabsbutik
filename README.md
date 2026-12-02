@@ -30,6 +30,8 @@ Admin ligger på **http://localhost:3000/admin**.
 |---|---|
 | `npm run dev` | Starter udviklingsserveren |
 | `npm run build` | Bygger til produktion (tjekker også typer) |
+| `npm test` | Tester Stripe-webhookens betalingstilstande |
+| `npm run lint` | Kontrollerer kodekvalitet |
 | `npm run db:generate` | Laver en ny migration efter ændringer i `src/db/schema.ts` |
 | `npm run db:migrate` | Kører migrationer mod databasen |
 | `npm run db:seed` | Indsætter produkter der mangler (overskriver aldrig dine ændringer) |
@@ -203,10 +205,21 @@ Den første kommando viser kun, hvor mange felter der mangler. Scriptet kan kør
 > Billeder uploadet fra admin ligger **offentligt** i Vercel Blob. Upload aldrig dagbogssider, skærmbilleder af
 > SMS'er eller andet råt kildemateriale. Skriv det ind som tekst i et øjeblik i stedet, så det bliver krypteret.
 
+## Før en produktionsudgivelse
+
+- Kør `npm test`, `npm run lint` og `npm run build`.
+- Test en ordre med Stripes testnøgler: betal, kontrollér at webhooken registrerer betalingen, og prøv også en forsinket betaling, der fejler, hvis din Stripe-opsætning tilbyder den. Kunden skal kunne gå tilbage til ordresiden og prøve igen eller vælge en anden metode.
+- Send en testordre med SMTP slået til, og kontrollér bestillingsmailen, mailen efter ordrestatus ændres og fejlmailen ved en forsinket Stripe-betaling.
+- Kontrollér at Vercel Cron kører `/api/cron/events`, og at `CRON_SECRET` er sat.
+- Tag en databasebackup og afprøv gendannelse i en separat database. Opbevar `ARCHIVE_ENCRYPTION_KEY` sikkert og separat fra databasen.
+- Slå admin-2FA til. Husk, at filer uploadet til Vercel Blob er offentlige; upload kun materiale, der må deles.
+
 ## Næste skridt
 
-- Flere betalingsmetoder (kort via Stripe; automatisk MobilePay kræver en erhvervsaftale med Vipps MobilePay)
-- Upload af billeder direkte fra admin (fx Vercel Blob) – lige nu lægges billeder i `public/images/products/`
-- E-mail til kunden når ordren skifter status
-- Billeder til de 8 tjenester, der endnu bruger emoji-illustration
-- Erstat eksempel-anmeldelserne med rigtige (knap i admin → Anmeldelser)
+- Tilføj billeder til de 17 tjenester, der endnu ikke har billedmedier. De kan uploades fra **Admin → Produkter**:
+  Eskort-dreng, Dedikeret digt, Jeg tager skylden, Vanding af blomster, En tilpasset undskyldning,
+  Skan og opsummér en bog, Madplan, Investér med Kiva, Jeg hepper på dig, Jeg lytter i 10 minutter,
+  Jeg lærer hele dit navn, Jeg siger nej for dig, En sky opkaldt efter dig, Jeg vækker dig,
+  Jeg spiser din mislykkede mad, Jeg tager med på ferie (som papfigur) og Venskabsabonnement.
+- Erstat eksempel-anmeldelserne med rigtige anmeldelser, når de er indsendt og godkendt under **Admin → Anmeldelser**.
+- Efterprøv ordreflowet i produktion med en lille, kontrolleret testordre, når testmiljøet er godkendt.

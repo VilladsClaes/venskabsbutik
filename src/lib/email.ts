@@ -167,6 +167,31 @@ export async function sendStatusEmail(o: OrderForEmail) {
   );
 }
 
+export async function sendPaymentFailedEmails(o: OrderForEmail, adminEmail?: string) {
+  const link = `${SITE_URL}/ordre/${o.orderNumber}?k=${o.accessToken}`;
+  const message = `<p>Vi kunne ikke bekræfte din Stripe-betaling. Ordren står stadig som afventende.</p>
+    <p>Du kan prøve igen eller vælge en anden betalingsmåde på ordresiden.</p>${button(link, "Gå til ordren")}`;
+
+  if (o.customer.email) {
+    await send(
+      o.customer.email,
+      `Betalingen for ordre ${o.orderNumber} gik ikke igennem`,
+      layout("Betalingen gik ikke igennem", message),
+    );
+  }
+  if (adminEmail) {
+    await send(
+      adminEmail,
+      `Stripe-betaling fejlede for ordre ${o.orderNumber}`,
+      layout(
+        `Betaling fejlede for ordre ${o.orderNumber}`,
+        `<p>${esc(o.customer.name)}${o.customer.email ? ` · ${esc(o.customer.email)}` : ""}</p>
+        <p>Beløb: <b>${formatKr(o.total)}</b></p>${button(`${SITE_URL}/admin`, "Åbn admin")}`,
+      ),
+    );
+  }
+}
+
 /** Bekræftelse på en eventtilmelding. Har Villads' kalender ikke inviteret deltageren, følger en .ics-fil med. */
 export async function sendEventConfirmation(input: {
   to: string;
