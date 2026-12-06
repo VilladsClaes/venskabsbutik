@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Agenters arbejdskopier (Claude Code) har deres egne node_modules
+    ".claude/**",
   ]),
 ]);
 

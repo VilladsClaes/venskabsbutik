@@ -16,9 +16,11 @@ import {
   PRICE_KINDS,
   QUESTION_KINDS,
   RELATION_KINDS,
+  SUBSCRIPTION_STATUSES,
   TESTIMONIAL_STATUSES,
+  type SubscriptionStatus,
 } from "@/db/schema";
-import { destroySession, requireAdmin } from "@/lib/auth";
+import { destroySession, forgetAllDevices, requireAdmin } from "@/lib/auth";
 import { fromLocalInput } from "@/lib/dates";
 import { isFuzzyDate, LIFESPAN } from "@/lib/life-archive";
 import { sendStatusEmail } from "@/lib/email";
@@ -33,6 +35,13 @@ function refresh() {
 
 export async function logout() {
   await destroySession();
+  redirect("/admin/login");
+}
+
+/** Fx hvis en computer er blevet væk: alle godkendte computere skal logge ind igen */
+export async function forgetDevices() {
+  await requireAdmin();
+  await forgetAllDevices();
   redirect("/admin/login");
 }
 
@@ -407,6 +416,7 @@ const productSchema = z.object({
   recurringLabel: z.string().trim().max(40).nullable(),
   active: z.boolean(),
   featured: z.boolean(),
+  isActivity: z.boolean(),
   sortOrder: z.number().int(),
   variants: z
     .array(
@@ -516,6 +526,7 @@ const SETTING_KEYS = [
   "bankName",
   "paypalMe",
   "paypalEmail",
+  "buymeacoffeeUrl",
 ] as const;
 
 export async function saveSettings(form: FormData) {
@@ -585,4 +596,13 @@ export async function deleteDelivery(id: number) {
   await db.delete(s.deliveries).where(eq(s.deliveries.id, id));
   refresh();
   redirect("/admin/leverancer");
+}
+
+/* ---------- Venskabsabonnementer ---------- */
+
+export async function setSubscriptionStatus(id: number, status: SubscriptionStatus) {
+  await requireAdmin();
+  if (!SUBSCRIPTION_STATUSES.includes(status)) throw new Error("Ugyldig status");
+  await db.update(s.friendshipSubscriptions).set({ status }).where(eq(s.friendshipSubscriptions.id, id));
+  revalidatePath("/admin/abonnementer");
 }
