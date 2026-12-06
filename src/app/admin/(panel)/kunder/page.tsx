@@ -70,6 +70,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
             </Link>
           ))}
         </nav>
+        <Link href="/admin/kunder/import" className="font-semibold underline">Importér venner</Link>
         <form action={createArchivePerson} className="grid w-full gap-2 sm:w-auto sm:grid-cols-[11rem_10rem_auto]">
           <input name="name" required placeholder="Navn" className="input" aria-label="Navn" />
           <select name="relation" className="input" aria-label="Relation" defaultValue="">
