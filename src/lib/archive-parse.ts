@@ -141,6 +141,8 @@ function smsMessage(attrs: Record<string, string>): RawMessage | null {
   const address = attrs.address?.trim();
   // Gruppe-MMS har flere modtagere adskilt af ~ – de tælles ikke som én vens samtale
   if (!address || address.includes("~")) return null;
+  // Lange adresser er interne chat-id'er (fx RCS), ikke telefonnumre
+  if (address.length > 40) return null;
   const at = new Date(Number(attrs.date));
   if (Number.isNaN(at.getTime())) return null;
   const name = attrs.contact_name?.trim() ?? "";
