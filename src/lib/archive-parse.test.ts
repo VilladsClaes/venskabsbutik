@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  createSmsXmlParser,
+  createSummarizer,
   parseFacebookFriends,
   parseFacebookThreads,
   parseMbox,
@@ -83,4 +85,35 @@ test("reads Facebook message threads and counts the other person", () => {
   assert.equal(summary[0].sentCount, 1);
   assert.equal(summary[0].receivedCount, 2);
   assert.deepEqual(summary[0].years, { "2024": 3 });
+});
+
+test("streams SMS XML in small chunks and skips MMS attachments and group messages", () => {
+  const xml = `<?xml version="1.0"?><smses count="4">
+    <sms address="+4512345678" contact_name="Ada" date="1230768000000" type="1" body="a &gt; b"/>
+    <mms address="+4512345678" contact_name="Ada" date="1233446400000" msg_box="2">
+      <parts><part ct="image/jpeg" data="${"QUJD".repeat(500)}"/></parts>
+    </mms>
+    <mms address="+4512345678~+4587654321" date="1233446400000" msg_box="1"><parts/></mms>
+    <sms address="+4587654321" contact_name="(Unknown)" date="1233446400000" type="2" body="x > y"/>
+  </smses>`;
+  const parser = createSmsXmlParser();
+  const summarizer = createSummarizer();
+  for (let i = 0; i < xml.length; i += 7) for (const m of parser.push(xml.slice(i, i + 7))) summarizer.add(m);
+  const summary = summarizer.result();
+  assert.equal(summary.length, 2);
+  assert.equal(summary[0].name, "Ada");
+  assert.equal(summary[0].messageCount, 2);
+  assert.equal(summary[0].sentCount, 1);
+  assert.equal(summary[1].name, "+4587654321");
+  assert.equal(summary[1].sentCount, 1);
+});
+
+test("treats Danish numbers with and without country code as one person", () => {
+  const xml = `<sms address="12345678" contact_name="Ada" date="1230768000000" type="1"/>
+    <sms address="+45 12 34 56 78" contact_name="Ada" date="1230768000000" type="2"/>
+    <sms address="004512345678" date="1230768000000" type="1"/>`;
+  const summary = summarizeMessages(parseSmsXml(xml));
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0].handle, "+4512345678");
+  assert.equal(summary[0].messageCount, 3);
 });

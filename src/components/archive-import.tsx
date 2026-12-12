@@ -4,16 +4,40 @@ import { useState, useTransition } from "react";
 import { importArchive } from "@/app/admin/archive-actions";
 import {
   ARCHIVE_LABEL,
+  createSmsXmlParser,
+  createSummarizer,
   parseFacebookThreads,
   parseMbox,
-  parseSmsXml,
   summarizeMessages,
   type ArchiveKind,
   type PersonSummary,
 } from "@/lib/archive-parse";
 
+/** E-mail og Facebook læses i ét stykke; SMS-backups læses i bidder og har ingen grænse */
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_PEOPLE = 1000;
+
+/** Læser SMS-backups som en strøm, så filer på flere GB ikke skal ligge i hukommelsen */
+async function summarizeSmsFiles(files: File[], onProgress: (share: number) => void): Promise<PersonSummary[]> {
+  const summarizer = createSummarizer();
+  const totalBytes = files.reduce((n, f) => n + f.size, 0) || 1;
+  let readBytes = 0;
+  for (const file of files) {
+    const parser = createSmsXmlParser();
+    const decoder = new TextDecoder();
+    const reader = file.stream().getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      readBytes += value.byteLength;
+      for (const m of parser.push(decoder.decode(value, { stream: true }))) summarizer.add(m);
+      onProgress(readBytes / totalBytes);
+    }
+    for (const m of parser.push(decoder.decode())) summarizer.add(m);
+  }
+  // Numre uden kontaktnavn er oftest firmaer og koder – kun personer fra telefonbogen bliver venner
+  return summarizer.result().filter((p) => p.name !== p.phone);
+}
 
 function detectKind(files: File[]): ArchiveKind | null {
   const ext = (file: File) => file.name.toLowerCase().split(".").pop() ?? "";
@@ -28,6 +52,7 @@ export function ArchiveImport() {
   const [fileNames, setFileNames] = useState<string[]>([]);
   const [people, setPeople] = useState<PersonSummary[] | null>(null);
   const [message, setMessage] = useState("");
+  const [progress, setProgress] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
 
   function reset() {
@@ -41,23 +66,34 @@ export function ArchiveImport() {
     if (!list.length) return;
     setKind(null);
     setFileNames(list.map((f) => f.name));
-    const tooBig = list.find((f) => f.size > MAX_FILE_BYTES);
-    if (tooBig) {
-      setMessage(`Filen ${tooBig.name} er for stor (maks. 100 MB pr. fil).`);
-      return;
-    }
     const detected = detectKind(list);
     if (!detected) {
       setMessage("Vælg enten XML-filer (SMS), MBOX-filer (e-mail) eller JSON-filer (Facebook) – ikke blandede typer.");
       return;
     }
+    const tooBig = detected === "sms" ? undefined : list.find((f) => f.size > MAX_FILE_BYTES);
+    if (tooBig) {
+      setMessage(`Filen ${tooBig.name} er for stor (maks. 100 MB pr. fil).`);
+      return;
+    }
     try {
-      const texts = await Promise.all(list.map((f) => f.text()));
-      let messages;
-      if (detected === "sms") messages = texts.flatMap(parseSmsXml);
-      else if (detected === "email") messages = texts.flatMap((t) => parseMbox(t));
-      else messages = parseFacebookThreads(texts);
-      const summary = summarizeMessages(messages);
+      let summary: PersonSummary[];
+      if (detected === "sms") {
+        setProgress(0);
+        let shown = -1;
+        summary = await summarizeSmsFiles(list, (share) => {
+          const pct = Math.floor(share * 100);
+          if (pct !== shown) {
+            shown = pct;
+            setProgress(pct);
+          }
+        });
+      } else {
+        const texts = await Promise.all(list.map((f) => f.text()));
+        const messages =
+          detected === "email" ? texts.flatMap((t) => parseMbox(t)) : parseFacebookThreads(texts);
+        summary = summarizeMessages(messages);
+      }
       if (!summary.length) {
         setMessage(
           detected === "facebook"
@@ -75,6 +111,8 @@ export function ArchiveImport() {
       );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Filerne kunne ikke læses.");
+    } finally {
+      setProgress(null);
     }
   }
 
@@ -116,14 +154,21 @@ export function ArchiveImport() {
         type="file"
         multiple
         accept=".xml,.mbox,.json"
-        disabled={pending}
+        disabled={pending || progress !== null}
         onChange={(event) => void load(event.target.files)}
       />
       <p className="text-sm">
         SMS: XML fra “SMS Backup &amp; Restore”. E-mail: .mbox fra Google Takeout eller din mailklient. Facebook:
         message_1.json-filerne fra “Dine oplysninger på Facebook”. Filerne læses i browseren; kun antal beskeder, datoer
-        og kontaktoplysninger sendes videre.
+        og kontaktoplysninger sendes videre. Store SMS-backups (flere GB) kan tage et par minutter.
       </p>
+
+      {progress !== null && (
+        <p role="status">
+          Læser SMS-backuppen … {progress} %
+          <progress className="mt-1 block w-full" max={100} value={progress} />
+        </p>
+      )}
 
       {people && kind && (
         <div className="space-y-3 rounded-2xl bg-cream p-4">

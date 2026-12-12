@@ -47,51 +47,67 @@ export const ARCHIVE_LABEL: Record<ArchiveKind, string> = {
 const pad = (n: number) => String(n).padStart(2, "0");
 const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-/** Grupperer beskeder pr. person og tæller dem op pr. år */
-export function summarizeMessages(messages: RawMessage[]): PersonSummary[] {
+/** Tæller beskeder op pr. person løbende, så store arkiver ikke skal ligge i hukommelsen på én gang */
+export function createSummarizer() {
   type Acc = PersonSummary & { first: number; last: number };
   const map = new Map<string, Acc>();
-  for (const m of messages) {
-    const handle = m.handle.trim().toLowerCase();
-    const t = m.at.getTime();
-    if (!handle || !Number.isFinite(t)) continue;
-    let p = map.get(handle);
-    if (!p) {
-      p = {
-        name: "",
-        email: "",
-        phone: "",
-        handle,
-        messageCount: 0,
-        sentCount: 0,
-        receivedCount: 0,
-        firstAt: "",
-        lastAt: "",
-        years: {},
-        first: t,
-        last: t,
-      };
-      map.set(handle, p);
-    }
-    p.messageCount++;
-    if (m.outbound) p.sentCount++;
-    else p.receivedCount++;
-    if (!p.name && m.name) p.name = m.name;
-    if (!p.email && m.email) p.email = m.email;
-    if (!p.phone && m.phone) p.phone = m.phone;
-    p.first = Math.min(p.first, t);
-    p.last = Math.max(p.last, t);
-    const year = String(m.at.getFullYear());
-    p.years[year] = (p.years[year] ?? 0) + 1;
-  }
-  return [...map.values()]
-    .map(({ first, last, ...p }) => ({
-      ...p,
-      name: p.name || p.email || p.phone || p.handle,
-      firstAt: isoDate(new Date(first)),
-      lastAt: isoDate(new Date(last)),
-    }))
-    .sort((a, b) => b.messageCount - a.messageCount);
+  let count = 0;
+  return {
+    get messageCount() {
+      return count;
+    },
+    add(m: RawMessage) {
+      const handle = m.handle.trim().toLowerCase();
+      const t = m.at.getTime();
+      if (!handle || !Number.isFinite(t)) return;
+      count++;
+      let p = map.get(handle);
+      if (!p) {
+        p = {
+          name: "",
+          email: "",
+          phone: "",
+          handle,
+          messageCount: 0,
+          sentCount: 0,
+          receivedCount: 0,
+          firstAt: "",
+          lastAt: "",
+          years: {},
+          first: t,
+          last: t,
+        };
+        map.set(handle, p);
+      }
+      p.messageCount++;
+      if (m.outbound) p.sentCount++;
+      else p.receivedCount++;
+      if (!p.name && m.name) p.name = m.name;
+      if (!p.email && m.email) p.email = m.email;
+      if (!p.phone && m.phone) p.phone = m.phone;
+      p.first = Math.min(p.first, t);
+      p.last = Math.max(p.last, t);
+      const year = String(m.at.getFullYear());
+      p.years[year] = (p.years[year] ?? 0) + 1;
+    },
+    result(): PersonSummary[] {
+      return [...map.values()]
+        .map(({ first, last, ...p }) => ({
+          ...p,
+          name: p.name || p.email || p.phone || p.handle,
+          firstAt: isoDate(new Date(first)),
+          lastAt: isoDate(new Date(last)),
+        }))
+        .sort((a, b) => b.messageCount - a.messageCount);
+    },
+  };
+}
+
+/** Grupperer beskeder pr. person og tæller dem op pr. år */
+export function summarizeMessages(messages: RawMessage[]): PersonSummary[] {
+  const summarizer = createSummarizer();
+  for (const m of messages) summarizer.add(m);
+  return summarizer.result();
 }
 
 const decodeEntities = (value: string) =>
@@ -112,26 +128,84 @@ function parseAttributes(source: string): Record<string, string> {
   return attrs;
 }
 
+/** Samme danske nummer skrives både 12345678, +4512345678 og 004512345678 – de skal tælle som én person */
+function phoneHandle(address: string): string {
+  let digits = address.replace(/[^\d+]/g, "");
+  if (!digits) return address.toLowerCase();
+  if (digits.startsWith("00")) digits = `+${digits.slice(2)}`;
+  if (/^\d{8}$/.test(digits)) digits = `+45${digits}`;
+  return digits;
+}
+
+function smsMessage(attrs: Record<string, string>): RawMessage | null {
+  const address = attrs.address?.trim();
+  // Gruppe-MMS har flere modtagere adskilt af ~ – de tælles ikke som én vens samtale
+  if (!address || address.includes("~")) return null;
+  const at = new Date(Number(attrs.date));
+  if (Number.isNaN(at.getTime())) return null;
+  const name = attrs.contact_name?.trim() ?? "";
+  return {
+    name: name === "(Unknown)" ? "" : name,
+    email: "",
+    phone: address,
+    handle: phoneHandle(address),
+    at,
+    // <sms> bruger type="2" for sendt, <mms> bruger msg_box="2"
+    outbound: attrs.type === "2" || attrs.msg_box === "2",
+  };
+}
+
+/** Finder slutningen på et tag og springer over ">" inde i citerede attributter */
+function tagEnd(text: string, from: number): number {
+  let quote = "";
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === ">") return i;
+  }
+  return -1;
+}
+
+/**
+ * Læser SMS Backup & Restore-XML i bidder. MMS-vedhæftninger (billeder i base64) springes over uden at blive
+ * gemt, så selv flere GB store backups kan læses.
+ */
+export function createSmsXmlParser() {
+  let carry = "";
+  const start = /<(?:sms|mms)[\s/>]/gi;
+  return {
+    push(chunk: string): RawMessage[] {
+      const text = carry + chunk;
+      const out: RawMessage[] = [];
+      start.lastIndex = 0;
+      let pos = 0;
+      for (;;) {
+        start.lastIndex = pos;
+        const m = start.exec(text);
+        if (!m) {
+          // Behold en lille hale, hvis "<sms" er delt mellem to bidder
+          carry = text.slice(Math.max(pos, text.length - 4));
+          break;
+        }
+        const end = tagEnd(text, m.index + 4);
+        if (end < 0) {
+          carry = text.slice(m.index);
+          break;
+        }
+        const message = smsMessage(parseAttributes(text.slice(m.index + 4, end).replace(/\/$/, "")));
+        if (message) out.push(message);
+        pos = end + 1;
+      }
+      return out;
+    },
+  };
+}
+
 /** SMS Backup & Restore (Android) eksporterer XML med <sms> og <mms> */
 export function parseSmsXml(text: string): RawMessage[] {
-  const out: RawMessage[] = [];
-  const re = /<(?:sms|mms)\b([^>]*?)\/?>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
-    const attrs = parseAttributes(m[1]);
-    const address = attrs.address?.trim();
-    const at = new Date(Number(attrs.date));
-    if (!address || Number.isNaN(at.getTime())) continue;
-    out.push({
-      name: attrs.contact_name?.trim() ?? "",
-      email: "",
-      phone: address,
-      handle: address.replace(/[^\d+]/g, "") || address.toLowerCase(),
-      at,
-      outbound: attrs.type === "2",
-    });
-  }
-  return out;
+  return createSmsXmlParser().push(text);
 }
 
 type MailAddress = { name: string; email: string };
