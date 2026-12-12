@@ -4,10 +4,15 @@ import { useState, useTransition } from "react";
 import { importContacts, previewContacts } from "@/app/admin/contact-import-actions";
 import { parseContactLines, type ImportContact } from "@/lib/contact-import";
 import { ContactCsvInput } from "./contact-csv";
+import { ContactSources } from "./contact-sources";
 
 type Preview = Awaited<ReturnType<typeof previewContacts>>;
 
-export function ContactImport() {
+export function ContactImport({
+  google,
+}: {
+  google: { configured: boolean; email: string | null; lastError: string | null };
+}) {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
@@ -66,6 +71,8 @@ export function ContactImport() {
 
   return (
     <div className="space-y-4">
+      <ContactSources google={google} disabled={pending} onReview={reviewContacts} onChange={clearPreview} />
+      <hr />
       <ContactCsvInput disabled={pending} onReview={reviewContacts} onChange={clearPreview} />
       <hr />
       <h2 className="font-bold">Eller indsæt en klargjort liste</h2>

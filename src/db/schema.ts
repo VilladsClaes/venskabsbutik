@@ -177,6 +177,21 @@ export const customers = sqliteTable(
   ],
 );
 
+export const CONTACT_PROVIDERS = ["google"] as const;
+export type ContactProvider = (typeof CONTACT_PROVIDERS)[number];
+
+/** Tilsluttede kontaktkilder (Google Contacts/Gmail). Nøglerne gemmes krypteret som kalendernes. */
+export const contactConnections = sqliteTable("contact_connections", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  provider: text("provider", { enum: CONTACT_PROVIDERS }).notNull().unique(),
+  accountEmail: text("account_email").notNull().default(""),
+  refreshToken: text("refresh_token").notNull(),
+  accessToken: text("access_token"),
+  accessTokenExpiresAt: integer("access_token_expires_at", { mode: "timestamp" }),
+  lastError: text("last_error"),
+  ...timestamps,
+});
+
 /** Perioder i Villads' liv hvor personen var "aktiv" – angivet i Villads' alder */
 export const friendPeriods = sqliteTable(
   "friend_periods",
@@ -215,6 +230,10 @@ export const INTERACTION_KINDS = [
 ] as const;
 export type InteractionKind = (typeof INTERACTION_KINDS)[number];
 
+/** Hvilke arkiver der kan uploades til interaktions-arkivet */
+export const ARCHIVE_KINDS = ["sms", "email", "facebook"] as const;
+export type ArchiveKind = (typeof ARCHIVE_KINDS)[number];
+
 export const INTERACTION_SOURCES = [
   "hukommelse",
   "dagbog",
@@ -243,6 +262,39 @@ export const interactions = sqliteTable(
     ...timestamps,
   },
   (t) => [index("interactions_customer_idx").on(t.customerId, t.date)],
+);
+
+/** Én række pr. uploadet arkiv – kun en log; selve tallene ligger i interaction_stats */
+export const archiveImports = sqliteTable("archive_imports", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind", { enum: ARCHIVE_KINDS }).notNull(),
+  fileName: text("file_name").notNull(),
+  personCount: integer("person_count").notNull().default(0),
+  messageCount: integer("message_count").notNull().default(0),
+  ...timestamps,
+});
+
+/**
+ * Hvor mange beskeder Villads og en person har udvekslet pr. år – udledt af et arkiv.
+ * Nøglen er person + kilde + håndtag (telefon, e-mail eller navn), og hvert år gemmes som
+ * det højeste antal, vi har set. Så kan den samme eksport uploades igen uden at tælle dobbelt.
+ */
+export const interactionStats = sqliteTable(
+  "interaction_stats",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    source: text("source", { enum: INTERACTION_SOURCES }).notNull(),
+    handle: text("handle").notNull(),
+    firstAt: text("first_at").notNull(),
+    lastAt: text("last_at").notNull(),
+    /** "2009": 42 – antal beskeder i året */
+    years: text("years", { mode: "json" }).$type<Record<string, number>>().notNull().default({}),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("interaction_stats_person_idx").on(t.customerId, t.source, t.handle)],
 );
 
 /** "Årets gang" – Villads' fælles brev for et år, som alle årets venner får med i deres venskab-wrapped */
@@ -657,7 +709,12 @@ export const customersRelations = relations(customers, ({ many }) => ({
   orders: many(orders),
   periods: many(friendPeriods),
   interactions: many(interactions),
+  interactionStats: many(interactionStats),
   yearNotes: many(yearNotes),
+}));
+
+export const interactionStatsRelations = relations(interactionStats, ({ one }) => ({
+  customer: one(customers, { fields: [interactionStats.customerId], references: [customers.id] }),
 }));
 
 export const yearNotesRelations = relations(yearNotes, ({ one }) => ({

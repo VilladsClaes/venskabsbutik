@@ -13,7 +13,7 @@ test("rejects malformed or oversized input rather than silently dropping it", ()
   assert.throws(() => parseContactLines("Ada\tinvalid"));
   assert.throws(() => parseContactLines("\tada@example.org"));
   assert.throws(() => parseContactLines("Ada\t\t\textra"));
-  assert.throws(() => parseContactLines(Array(201).fill("Ada").join("\n")));
+  assert.throws(() => parseContactLines(Array(501).fill("Ada").join("\n")));
 });
 
 test("identifies conservative matches without matching empty contact details", () => {

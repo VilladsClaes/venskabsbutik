@@ -6,7 +6,10 @@ export const contactSchema = z.object({
   phone: z.string().trim().max(40),
 }).strict();
 
-export const contactsSchema = z.array(contactSchema).min(1).max(200);
+/** Så mange kontakter kan gennemgås og oprettes ad gangen */
+export const MAX_CONTACTS = 500;
+
+export const contactsSchema = z.array(contactSchema).min(1).max(MAX_CONTACTS);
 export type ImportContact = z.infer<typeof contactSchema>;
 export type ExistingContact = { name: string; email: string | null; phone: string | null };
 
@@ -53,6 +56,6 @@ export function parseContactLines(text: string): ImportContact[] {
     if (!result.success) throw new Error(`Kontrollér navn, e-mail og telefon på linje ${index + 1}.`);
     return normalizeContact(result.data);
   });
-  if (!contactsSchema.safeParse(contacts).success) throw new Error("Indtast mellem 1 og 200 kontakter ad gangen.");
+  if (!contactsSchema.safeParse(contacts).success) throw new Error(`Indtast mellem 1 og ${MAX_CONTACTS} kontakter ad gangen.`);
   return contacts;
 }
