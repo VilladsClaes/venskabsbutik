@@ -6,7 +6,7 @@ import type { ImportContact } from "./contact-import";
  * Selve beskederne forlader aldrig computeren – kun antal, datoer og kontaktoplysninger gemmes.
  */
 
-export type ArchiveKind = "sms" | "email" | "facebook";
+export type ArchiveKind = "sms" | "calls" | "email" | "facebook";
 
 export type RawMessage = {
   /** Modpartens navn, hvis arkivet kender det */
@@ -34,12 +34,14 @@ export type PersonSummary = {
 
 export const ARCHIVE_SOURCE: Record<ArchiveKind, InteractionSource> = {
   sms: "sms",
+  calls: "opkald",
   email: "email",
   facebook: "sociale_medier",
 };
 
 export const ARCHIVE_LABEL: Record<ArchiveKind, string> = {
   sms: "SMS",
+  calls: "Opkald",
   email: "E-mail",
   facebook: "Facebook",
 };
@@ -170,39 +172,68 @@ function tagEnd(text: string, from: number): number {
   return -1;
 }
 
-/**
- * Læser SMS Backup & Restore-XML i bidder. MMS-vedhæftninger (billeder i base64) springes over uden at blive
- * gemt, så selv flere GB store backups kan læses.
- */
-export function createSmsXmlParser() {
+/** Læser bestemte selvlukkende tags fra en XML-fil i bidder og springer alt andet over uden at gemme det */
+function createXmlTagParser(tags: string[], toMessage: (attrs: Record<string, string>) => RawMessage | null) {
   let carry = "";
-  const start = /<(?:sms|mms)[\s/>]/gi;
+  const start = new RegExp(`<(?:${tags.join("|")})[\\s/>]`, "gi");
+  const keep = Math.max(...tags.map((t) => t.length)) + 1;
   return {
     push(chunk: string): RawMessage[] {
       const text = carry + chunk;
       const out: RawMessage[] = [];
-      start.lastIndex = 0;
       let pos = 0;
       for (;;) {
         start.lastIndex = pos;
         const m = start.exec(text);
         if (!m) {
-          // Behold en lille hale, hvis "<sms" er delt mellem to bidder
-          carry = text.slice(Math.max(pos, text.length - 4));
+          // Behold en lille hale, hvis fx "<sms" er delt mellem to bidder
+          carry = text.slice(Math.max(pos, text.length - keep));
           break;
         }
-        const end = tagEnd(text, m.index + 4);
+        const nameEnd = m.index + m[0].length - 1;
+        const end = tagEnd(text, nameEnd);
         if (end < 0) {
           carry = text.slice(m.index);
           break;
         }
-        const message = smsMessage(parseAttributes(text.slice(m.index + 4, end).replace(/\/$/, "")));
+        const message = toMessage(parseAttributes(text.slice(nameEnd, end).replace(/\/$/, "")));
         if (message) out.push(message);
         pos = end + 1;
       }
       return out;
     },
   };
+}
+
+/**
+ * Læser SMS Backup & Restore-XML i bidder. MMS-vedhæftninger (billeder i base64) springes over uden at blive
+ * gemt, så selv flere GB store backups kan læses.
+ */
+export function createSmsXmlParser() {
+  return createXmlTagParser(["sms", "mms"], smsMessage);
+}
+
+/** Kun gennemførte opkald tæller: indgående (1) eller udgående (2) med en varighed over 0 sekunder */
+function callMessage(attrs: Record<string, string>): RawMessage | null {
+  if (attrs.type !== "1" && attrs.type !== "2") return null;
+  if (!(Number(attrs.duration) > 0)) return null;
+  return smsMessage({ address: attrs.number ?? "", date: attrs.date, contact_name: attrs.contact_name ?? "", type: attrs.type });
+}
+
+/** Opkaldsloggen fra SMS Backup & Restore (calls-….xml) */
+export function createCallXmlParser() {
+  return createXmlTagParser(["call"], callMessage);
+}
+
+export function parseCallXml(text: string): RawMessage[] {
+  return createCallXmlParser().push(text);
+}
+
+/** SMS- og opkaldsbackups er begge XML – rodelementet afgør, hvilken det er */
+export function detectXmlKind(head: string): "sms" | "calls" | null {
+  if (/<calls[\s>]/i.test(head)) return "calls";
+  if (/<smses[\s>]/i.test(head)) return "sms";
+  return null;
 }
 
 /** SMS Backup & Restore (Android) eksporterer XML med <sms> og <mms> */

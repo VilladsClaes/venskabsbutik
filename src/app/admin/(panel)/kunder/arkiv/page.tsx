@@ -2,13 +2,14 @@ import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { AdminTitle, formatDate } from "@/components/admin-ui";
 import { ArchiveImport } from "@/components/archive-import";
+import { ARCHIVE_SOURCE_EMOJI, ARCHIVE_SOURCE_LABEL } from "@/components/archive-stats";
 import { ClearArchiveButton } from "@/components/clear-archive";
 import { db, schema as s } from "@/db";
 import type { InteractionSource } from "@/db/schema";
 import { ARCHIVE_LABEL, type ArchiveKind } from "@/lib/archive-parse";
 
-const SOURCE_EMOJI: Record<string, string> = { sms: "📱", email: "✉️", sociale_medier: "📘" };
-const SOURCE_LABEL: Record<string, string> = { sms: "SMS", email: "E-mail", sociale_medier: "Facebook" };
+const SOURCE_EMOJI = ARCHIVE_SOURCE_EMOJI;
+const SOURCE_LABEL = ARCHIVE_SOURCE_LABEL;
 
 type Friend = {
   id: number;
@@ -64,7 +65,7 @@ export default async function ArchivePage() {
 
   return (
     <div className="max-w-6xl space-y-6">
-      <AdminTitle sub="Upload SMS'er, e-mails og Facebook-beskeder. Se hvem du har talt mest med gennem årene.">
+      <AdminTitle sub="Upload SMS'er, opkald, e-mails og Facebook-beskeder. Se hvem du har talt mest med gennem årene.">
         Interaktions-arkivet 🗂️
       </AdminTitle>
       <div className="flex flex-wrap gap-4">
@@ -78,7 +79,7 @@ export default async function ArchivePage() {
           <b className="font-display text-3xl">{friends.size}</b>
         </div>
         <div className="card p-4">
-          <span className="block text-sm text-ink-soft">Beskeder i alt</span>
+          <span className="block text-sm text-ink-soft">Beskeder og opkald</span>
           <b className="font-display text-3xl">{totalMessages.toLocaleString("da-DK")}</b>
         </div>
         <div className="card p-4">
@@ -96,7 +97,7 @@ export default async function ArchivePage() {
         <div className="p-5">
           <h2 className="text-xl font-bold">Hvem har du talt mest med? 🏆</h2>
           <p className="text-sm text-ink-soft">
-            Ranglisten tæller beskeder pr. år fra arkiverne. Uploader du en nyere eksport, bliver året opdateret – ikke
+            Ranglisten tæller beskeder og opkald pr. år fra arkiverne. Uploader du en nyere eksport, bliver året opdateret – ikke
             dobbelttalt.
           </p>
         </div>
@@ -148,7 +149,7 @@ export default async function ArchivePage() {
                               key={year}
                               className="inline-block w-2 rounded-sm bg-ocean"
                               style={{ height: `${8 + (32 * friend.years[year]) / max}px`, opacity: 0.35 + (0.65 * friend.years[year]) / max }}
-                              title={`${year}: ${friend.years[year]} beskeder`}
+                              title={`${year}: ${friend.years[year]} beskeder og opkald`}
                             />
                           ))}
                         </div>

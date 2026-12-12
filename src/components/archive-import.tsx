@@ -4,7 +4,9 @@ import { useState, useTransition } from "react";
 import { importArchive } from "@/app/admin/archive-actions";
 import {
   ARCHIVE_LABEL,
+  createCallXmlParser,
   createSmsXmlParser,
+  detectXmlKind,
   createSummarizer,
   parseFacebookThreads,
   parseMbox,
@@ -17,13 +19,17 @@ import {
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_PEOPLE = 1000;
 
-/** Læser SMS-backups som en strøm, så filer på flere GB ikke skal ligge i hukommelsen */
-async function summarizeSmsFiles(files: File[], onProgress: (share: number) => void): Promise<PersonSummary[]> {
+/** Læser SMS- og opkaldsbackups som en strøm, så filer på flere GB ikke skal ligge i hukommelsen */
+async function summarizeXmlFiles(
+  files: File[],
+  kind: "sms" | "calls",
+  onProgress: (share: number) => void,
+): Promise<PersonSummary[]> {
   const summarizer = createSummarizer();
   const totalBytes = files.reduce((n, f) => n + f.size, 0) || 1;
   let readBytes = 0;
   for (const file of files) {
-    const parser = createSmsXmlParser();
+    const parser = kind === "calls" ? createCallXmlParser() : createSmsXmlParser();
     const decoder = new TextDecoder();
     const reader = file.stream().getReader();
     for (;;) {
@@ -39,9 +45,14 @@ async function summarizeSmsFiles(files: File[], onProgress: (share: number) => v
   return summarizer.result().filter((p) => p.name !== p.phone);
 }
 
-function detectKind(files: File[]): ArchiveKind | null {
+async function detectKind(files: File[]): Promise<ArchiveKind | null> {
   const ext = (file: File) => file.name.toLowerCase().split(".").pop() ?? "";
-  if (files.every((f) => ext(f) === "xml")) return "sms";
+  if (files.every((f) => ext(f) === "xml")) {
+    // SMS og opkald er begge XML – kig på starten af hver fil for at se, hvilken backup det er
+    const kinds = await Promise.all(files.map(async (f) => detectXmlKind(await f.slice(0, 4096).text())));
+    const first = kinds[0];
+    return first && kinds.every((k) => k === first) ? first : null;
+  }
   if (files.every((f) => ext(f) === "mbox")) return "email";
   if (files.every((f) => ext(f) === "json")) return "facebook";
   return null;
@@ -66,22 +77,25 @@ export function ArchiveImport() {
     if (!list.length) return;
     setKind(null);
     setFileNames(list.map((f) => f.name));
-    const detected = detectKind(list);
+    const detected = await detectKind(list);
     if (!detected) {
-      setMessage("Vælg enten XML-filer (SMS), MBOX-filer (e-mail) eller JSON-filer (Facebook) – ikke blandede typer.");
+      setMessage(
+        "Vælg enten XML-filer (SMS eller opkald), MBOX-filer (e-mail) eller JSON-filer (Facebook) – ikke blandede typer.",
+      );
       return;
     }
-    const tooBig = detected === "sms" ? undefined : list.find((f) => f.size > MAX_FILE_BYTES);
+    const streamed = detected === "sms" || detected === "calls";
+    const tooBig = streamed ? undefined : list.find((f) => f.size > MAX_FILE_BYTES);
     if (tooBig) {
       setMessage(`Filen ${tooBig.name} er for stor (maks. 100 MB pr. fil).`);
       return;
     }
     try {
       let summary: PersonSummary[];
-      if (detected === "sms") {
+      if (streamed) {
         setProgress(0);
         let shown = -1;
-        summary = await summarizeSmsFiles(list, (share) => {
+        summary = await summarizeXmlFiles(list, detected, (share) => {
           const pct = Math.floor(share * 100);
           if (pct !== shown) {
             shown = pct;
@@ -158,14 +172,15 @@ export function ArchiveImport() {
         onChange={(event) => void load(event.target.files)}
       />
       <p className="text-sm">
-        SMS: XML fra “SMS Backup &amp; Restore”. E-mail: .mbox fra Google Takeout eller din mailklient. Facebook:
+        SMS og opkald: XML-filerne (sms-… og calls-…) fra “SMS Backup &amp; Restore”. Opkald tæller kun, når I
+        faktisk talte sammen. E-mail: .mbox fra Google Takeout eller din mailklient. Facebook:
         message_1.json-filerne fra “Dine oplysninger på Facebook”. Filerne læses i browseren; kun antal beskeder, datoer
         og kontaktoplysninger sendes videre. Store SMS-backups (flere GB) kan tage et par minutter.
       </p>
 
       {progress !== null && (
         <p role="status">
-          Læser SMS-backuppen … {progress} %
+          Læser backuppen … {progress} %
           <progress className="mt-1 block w-full" max={100} value={progress} />
         </p>
       )}

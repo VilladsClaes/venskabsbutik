@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createSmsXmlParser,
+  detectXmlKind,
+  parseCallXml,
   createSummarizer,
   parseFacebookFriends,
   parseFacebookThreads,
@@ -121,4 +123,21 @@ test("treats Danish numbers with and without country code as one person", () => 
 test("skips SMS addresses that are long chat ids rather than phone numbers", () => {
   const xml = `<sms address="${"a1".repeat(30)}" contact_name="Bot" date="1230768000000" type="1"/>`;
   assert.equal(parseSmsXml(xml).length, 0);
+});
+
+test("counts only answered calls from the call log and tells call and SMS backups apart", () => {
+  const xml = `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><calls count="5">
+    <call number="+4512345678" duration="120" date="1230768000000" type="1" contact_name="Ada" />
+    <call number="12345678" duration="30" date="1233446400000" type="2" contact_name="Ada" />
+    <call number="+4512345678" duration="0" date="1233446400000" type="2" contact_name="Ada" />
+    <call number="+4512345678" duration="0" date="1233446400000" type="3" contact_name="Ada" />
+    <call number="+4512345678" duration="5" date="1233446400000" type="5" contact_name="Ada" />
+  </calls>`;
+  const summary = summarizeMessages(parseCallXml(xml));
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0].messageCount, 2);
+  assert.equal(summary[0].sentCount, 1);
+  assert.equal(detectXmlKind(xml), "calls");
+  assert.equal(detectXmlKind(`<?xml version="1.0"?><smses count="1">`), "sms");
+  assert.equal(detectXmlKind("<foo/>"), null);
 });
