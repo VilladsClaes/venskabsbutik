@@ -3,6 +3,9 @@ import test from "node:test";
 import {
   createSmsXmlParser,
   detectXmlKind,
+  hasContactName,
+  isCallCsv,
+  parseCallCsv,
   parseCallXml,
   createSummarizer,
   parseFacebookFriends,
@@ -140,4 +143,30 @@ test("counts only answered calls from the call log and tells call and SMS backup
   assert.equal(detectXmlKind(xml), "calls");
   assert.equal(detectXmlKind(`<?xml version="1.0"?><smses count="1">`), "sms");
   assert.equal(detectXmlKind("<foo/>"), null);
+});
+
+test("reads the Danish call CSV and counts only answered calls", () => {
+  const csv = [
+    "﻿\"Type\",\"Dato\",\"Navn / Nummer\",\"Varighed\"",
+    "\"Udgående\",\"5. dec. 2026 22.22.11\",\"Ada Lovelace (+4512345678)\",\"0 sekunder\"",
+    "\"Indgående\",\"5. dec. 2026 10.55.58\",\"Ada Lovelace (+4512345678)\",\"98 sekunder\"",
+    "\"Udgående\",\"3. maj 2026 09.01.02\",\"12345678\",\"1 minut 5 sekunder\"",
+    "\"Mistet\",\"4. maj 2026 09.01.02\",\"Ada Lovelace (+4512345678)\",\"0 sekunder\"",
+    "\"Ukendt\",\"4. maj 2026 09.01.02\",\"+4587654321\",\"12 sekunder\"",
+  ].join("\r\n");
+  assert.equal(isCallCsv(csv), true);
+  assert.equal(isCallCsv("name,email\n"), false);
+  const summary = summarizeMessages(parseCallCsv(csv));
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0].name, "Ada Lovelace");
+  assert.equal(summary[0].messageCount, 2);
+  assert.equal(summary[0].sentCount, 1);
+  assert.deepEqual(summary[0].years, { "2026": 2 });
+  assert.equal(summary[0].firstAt, "2026-05-03");
+});
+
+test("tells real contact names from bare numbers", () => {
+  assert.equal(hasContactName({ name: "Ada", phone: "+4512345678" }), true);
+  assert.equal(hasContactName({ name: "+4512345678", phone: "+4512345678" }), false);
+  assert.equal(hasContactName({ name: "+45 12 34 56 78", phone: "+4512345678" }), false);
 });

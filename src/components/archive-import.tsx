@@ -8,6 +8,9 @@ import {
   createSmsXmlParser,
   detectXmlKind,
   createSummarizer,
+  hasContactName,
+  isCallCsv,
+  parseCallCsv,
   parseFacebookThreads,
   parseMbox,
   summarizeMessages,
@@ -41,8 +44,17 @@ async function summarizeXmlFiles(
     }
     for (const m of parser.push(decoder.decode())) summarizer.add(m);
   }
-  // Numre uden kontaktnavn er oftest firmaer og koder – kun personer fra telefonbogen bliver venner
-  return summarizer.result().filter((p) => p.name !== p.phone);
+  return summarizer.result();
+}
+
+/**
+ * Personer med navn fra telefonbogen kommer først. Numre uden navn sendes med, men kobles kun på venner, der
+ * allerede har nummeret – de bliver ikke oprettet som nye venner.
+ */
+function pickPeople(summary: PersonSummary[]): PersonSummary[] {
+  const named = summary.filter(hasContactName);
+  const unnamed = summary.filter((p) => !hasContactName(p));
+  return [...named, ...unnamed].slice(0, MAX_PEOPLE);
 }
 
 async function detectKind(files: File[]): Promise<ArchiveKind | null> {
@@ -52,6 +64,10 @@ async function detectKind(files: File[]): Promise<ArchiveKind | null> {
     const kinds = await Promise.all(files.map(async (f) => detectXmlKind(await f.slice(0, 4096).text())));
     const first = kinds[0];
     return first && kinds.every((k) => k === first) ? first : null;
+  }
+  if (files.every((f) => ext(f) === "csv")) {
+    const heads = await Promise.all(files.map((f) => f.slice(0, 1024).text()));
+    return heads.every(isCallCsv) ? "calls" : null;
   }
   if (files.every((f) => ext(f) === "mbox")) return "email";
   if (files.every((f) => ext(f) === "json")) return "facebook";
@@ -80,11 +96,12 @@ export function ArchiveImport() {
     const detected = await detectKind(list);
     if (!detected) {
       setMessage(
-        "Vælg enten XML-filer (SMS eller opkald), MBOX-filer (e-mail) eller JSON-filer (Facebook) – ikke blandede typer.",
+        "Vælg enten XML-filer (SMS eller opkald), en opkalds-CSV, MBOX-filer (e-mail) eller JSON-filer (Facebook) – ikke blandede typer.",
       );
       return;
     }
-    const streamed = detected === "sms" || detected === "calls";
+    const isXml = list.every((f) => f.name.toLowerCase().endsWith(".xml"));
+    const streamed = isXml && (detected === "sms" || detected === "calls");
     const tooBig = streamed ? undefined : list.find((f) => f.size > MAX_FILE_BYTES);
     if (tooBig) {
       setMessage(`Filen ${tooBig.name} er for stor (maks. 100 MB pr. fil).`);
@@ -105,7 +122,11 @@ export function ArchiveImport() {
       } else {
         const texts = await Promise.all(list.map((f) => f.text()));
         const messages =
-          detected === "email" ? texts.flatMap((t) => parseMbox(t)) : parseFacebookThreads(texts);
+          detected === "calls"
+            ? texts.flatMap(parseCallCsv)
+            : detected === "email"
+              ? texts.flatMap((t) => parseMbox(t))
+              : parseFacebookThreads(texts);
         summary = summarizeMessages(messages);
       }
       if (!summary.length) {
@@ -117,10 +138,10 @@ export function ArchiveImport() {
         return;
       }
       setKind(detected);
-      setPeople(summary);
+      setPeople(pickPeople(summary));
       setMessage(
         summary.length > MAX_PEOPLE
-          ? `Fandt ${summary.length} personer. De ${MAX_PEOPLE} med flest beskeder bliver gemt.`
+          ? `Fandt ${summary.length} personer og numre. Alle med navn og de numre med flest beskeder – ${MAX_PEOPLE} i alt – bliver gemt.`
           : "",
       );
     } catch (error) {
@@ -137,7 +158,7 @@ export function ArchiveImport() {
         const result = await importArchive({
           kind,
           fileName: fileNames.join(", ").slice(0, 200),
-          people: people.slice(0, MAX_PEOPLE),
+          people,
         });
         if (!result.ok) {
           setMessage(result.error);
@@ -145,7 +166,8 @@ export function ArchiveImport() {
         }
         setMessage(
           `${result.messageCount} beskeder fra ${result.personCount} personer blev gemt. ` +
-            `${result.created} nye venner blev oprettet, ${result.matched} fandtes i forvejen.`,
+            `${result.created} nye venner blev oprettet, ${result.matched} fandtes i forvejen.` +
+            (result.skipped ? ` ${result.skipped} numre uden navn passede ikke på nogen ven og blev sprunget over.` : ""),
         );
         setPeople(null);
         setKind(null);
@@ -157,6 +179,7 @@ export function ArchiveImport() {
   }
 
   const total = people?.reduce((n, p) => n + p.messageCount, 0) ?? 0;
+  const unnamed = people?.filter((p) => !hasContactName(p)).length ?? 0;
 
   return (
     <div className="space-y-4">
@@ -167,7 +190,7 @@ export function ArchiveImport() {
         id="archive-files"
         type="file"
         multiple
-        accept=".xml,.mbox,.json"
+        accept=".xml,.csv,.mbox,.json"
         disabled={pending || progress !== null}
         onChange={(event) => void load(event.target.files)}
       />
@@ -188,8 +211,15 @@ export function ArchiveImport() {
       {people && kind && (
         <div className="space-y-3 rounded-2xl bg-cream p-4">
           <p className="font-bold">
-            {ARCHIVE_LABEL[kind]}: {people.length} personer · {total.toLocaleString("da-DK")} beskeder
+            {ARCHIVE_LABEL[kind]}: {people.length} personer · {total.toLocaleString("da-DK")}{" "}
+            {kind === "calls" ? "opkald" : "beskeder"}
           </p>
+          {unnamed > 0 && (
+            <p className="text-sm text-ink-soft">
+              {unnamed} af dem er kun et nummer uden navn. De kobles på de venner, der har nummeret – ellers springes de
+              over.
+            </p>
+          )}
           <ol className="max-h-64 space-y-1 overflow-auto text-sm">
             {people.slice(0, 20).map((p) => (
               <li key={p.handle} className="flex justify-between gap-3">
@@ -204,7 +234,7 @@ export function ArchiveImport() {
           </ol>
           {people.length > 20 && <p className="text-sm text-ink-soft">… og {people.length - 20} flere.</p>}
           <button type="button" className="btn btn-sun" disabled={pending} onClick={save}>
-            {pending ? "Gemmer …" : `Gem ${Math.min(people.length, MAX_PEOPLE)} personer i arkivet`}
+            {pending ? "Gemmer …" : `Gem ${people.length} personer i arkivet`}
           </button>
           {message && (
             <p role="status" className="font-semibold">
