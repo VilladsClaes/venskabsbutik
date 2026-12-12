@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { after } from "next/server";
+import { ArchiveStats } from "@/components/archive-stats";
 import { LifeTimeline } from "@/components/life-timeline";
 import { PrintButton } from "@/components/print-button";
 import { db, schema as s } from "@/db";
@@ -106,6 +107,15 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
           {text("Det vi har sammen", c.together)}
           {text("Det jeg ved om dig", c.aboutThem)}
         </section>
+      )}
+
+      {c.interactionStats.length > 0 && (
+        <ArchiveStats
+          stats={c.interactionStats}
+          name={c.name}
+          headingClass="text-2xl"
+          note="Talt ud fra mine telefon-backups. Jeg har kun gemt antal og datoer – ikke hvad vi skrev eller sagde."
+        />
       )}
 
       {c.interactions.length > 0 && (
