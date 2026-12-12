@@ -117,3 +117,8 @@ test("treats Danish numbers with and without country code as one person", () => 
   assert.equal(summary[0].handle, "+4512345678");
   assert.equal(summary[0].messageCount, 3);
 });
+
+test("skips SMS addresses that are long chat ids rather than phone numbers", () => {
+  const xml = `<sms address="${"a1".repeat(30)}" contact_name="Bot" date="1230768000000" type="1"/>`;
+  assert.equal(parseSmsXml(xml).length, 0);
+});

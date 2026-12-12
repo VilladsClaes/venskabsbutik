@@ -191,10 +191,15 @@ export function ArchiveImport() {
           <button type="button" className="btn btn-sun" disabled={pending} onClick={save}>
             {pending ? "Gemmer …" : `Gem ${Math.min(people.length, MAX_PEOPLE)} personer i arkivet`}
           </button>
+          {message && (
+            <p role="status" className="font-semibold">
+              {message}
+            </p>
+          )}
         </div>
       )}
 
-      {message && <p role="status">{message}</p>}
+      {message && !(people && kind) && <p role="status">{message}</p>}
     </div>
   );
 }
