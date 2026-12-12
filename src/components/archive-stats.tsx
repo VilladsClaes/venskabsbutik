@@ -18,7 +18,17 @@ export type ArchiveStat = {
 const sum = (years: Record<string, number>) => Object.values(years).reduce((n, v) => n + v, 0);
 
 /** Beskeder og opkald med én ven, år for år – fra de arkiver, der er uploadet i interaktions-arkivet */
-export function ArchiveStats({ stats, name }: { stats: ArchiveStat[]; name: string }) {
+export function ArchiveStats({
+  stats,
+  name,
+  note = "Fra de arkiver, du har uploadet. Kun antal og datoer – ikke indholdet.",
+  headingClass = "text-xl",
+}: {
+  stats: ArchiveStat[];
+  name: string;
+  note?: string;
+  headingClass?: string;
+}) {
   // En ven kan have flere numre eller adresser i samme kilde – læg dem sammen pr. kilde
   const bySource = new Map<string, { years: Record<string, number>; firstAt: string; lastAt: string }>();
   for (const stat of stats) {
@@ -36,8 +46,8 @@ export function ArchiveStats({ stats, name }: { stats: ArchiveStat[]; name: stri
   return (
     <section className="card space-y-4 p-5">
       <div>
-        <h2 className="text-xl font-bold">Beskeder og opkald</h2>
-        <p className="text-sm text-ink-soft">Fra de arkiver, du har uploadet. Kun antal og datoer – ikke indholdet.</p>
+        <h2 className={`${headingClass} font-bold`}>Beskeder og opkald</h2>
+        <p className="text-sm text-ink-soft">{note}</p>
       </div>
       <ul className="flex flex-wrap gap-3">
         {sources.map(([source, s]) => (

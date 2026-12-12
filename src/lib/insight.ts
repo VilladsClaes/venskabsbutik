@@ -13,6 +13,10 @@ export async function getInsight(token: string) {
       periods: { orderBy: asc(s.friendPeriods.fromAge) },
       interactions: { orderBy: asc(s.interactions.date) },
       yearNotes: { orderBy: asc(s.yearNotes.year) },
+      interactionStats: {
+        orderBy: asc(s.interactionStats.firstAt),
+        columns: { source: true, handle: true, firstAt: true, lastAt: true, years: true },
+      },
       orders: {
         orderBy: desc(s.orders.createdAt),
         columns: {
@@ -47,7 +51,7 @@ export function insightExport(c: Insight) {
     eksporteret: new Date().toISOString(),
     dataansvarlig: "Villads Claes · Venskabsbutikken",
     forklaring:
-      "Alle oplysninger Venskabsbutikken har om dig. Perioder er angivet i Villads' alder. Datoer for øjeblikke kan være upræcise (år eller måned).",
+      "Alle oplysninger Venskabsbutikken har om dig. Perioder er angivet i Villads' alder. Datoer for øjeblikke kan være upræcise (år eller måned). Beskeder og opkald er kun antal pr. år, talt ud fra Villads' telefon-backups – selve indholdet er ikke gemt.",
     person: {
       navn: c.name,
       email: c.email,
@@ -65,6 +69,13 @@ export function insightExport(c: Insight) {
     },
     perioder: c.periods.map((p) => ({ fraAlder: p.fromAge, tilAlder: p.toAge, intensitet: p.intensity, beskrivelse: p.label })),
     oejeblikke: c.interactions.map((i) => ({ dato: i.date, type: i.kind, overskrift: i.title, tekst: i.body, kilde: i.source })),
+    beskederOgOpkald: c.interactionStats.map((st) => ({
+      kilde: st.source,
+      nummerEllerAdresse: st.handle,
+      foerste: st.firstAt,
+      seneste: st.lastAt,
+      antalPrAar: st.years,
+    })),
     aaretsGangHilsner: c.yearNotes.map((n) => ({ aar: n.year, tekst: n.body })),
     ordrer: c.orders,
   };
