@@ -1,3 +1,4 @@
+import Papa from "papaparse";
 import type { InteractionSource } from "@/db/schema";
 import type { ImportContact } from "./contact-import";
 
@@ -227,6 +228,69 @@ export function createCallXmlParser() {
 
 export function parseCallXml(text: string): RawMessage[] {
   return createCallXmlParser().push(text);
+}
+
+const DANISH_MONTHS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+
+/** "5. dec. 2026 22.22.11" (dansk eksport) – også med kolon i klokkeslættet */
+function parseDanishDateTime(value: string): Date | null {
+  const m = /^(\d{1,2})\.\s*([a-zæø]+)\.?\s+(\d{4})(?:,?\s+(\d{1,2})[.:](\d{2})(?:[.:](\d{2}))?)?$/i.exec(value.trim());
+  if (!m) return null;
+  const month = DANISH_MONTHS.indexOf(m[2].slice(0, 3).toLowerCase().replace("may", "maj").replace("oct", "okt"));
+  if (month < 0) return null;
+  const at = new Date(Number(m[3]), month, Number(m[1]), Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0));
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/** "98 sekunder", "1 minut 5 sekunder", "1 time 2 minutter" → sekunder */
+function parseDurationSeconds(value: string): number {
+  let total = 0;
+  const re = /(\d+)\s*(t|min|s)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(value))) {
+    const unit = m[2].toLowerCase();
+    total += Number(m[1]) * (unit === "t" ? 3600 : unit === "min" ? 60 : 1);
+  }
+  if (!total && /^\d+$/.test(value.trim())) total = Number(value.trim());
+  return total;
+}
+
+/** Opkaldsliste som CSV fra SMS Backup & Restores visning: Type, Dato, Navn / Nummer, Varighed */
+export function isCallCsv(head: string): boolean {
+  const first = head.replace(/^\uFEFF/, "").split("\n", 1)[0].trim().toLowerCase();
+  return first.includes("type") && first.includes("varighed") && first.includes("nummer");
+}
+
+export function parseCallCsv(text: string): RawMessage[] {
+  const { data } = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: true });
+  const [header, ...rows] = data;
+  if (!header) return [];
+  const col = (name: string) => header.findIndex((h) => h.trim().toLowerCase().startsWith(name));
+  const [iType, iDate, iWho, iDuration] = [col("type"), col("dato"), col("navn"), col("varighed")];
+  if ([iType, iDate, iWho, iDuration].some((i) => i < 0)) return [];
+  const out: RawMessage[] = [];
+  for (const row of rows) {
+    const type = (row[iType] ?? "").trim().toLowerCase();
+    const direction = type.startsWith("indg") ? "1" : type.startsWith("udg") ? "2" : "";
+    const at = parseDanishDateTime(row[iDate] ?? "");
+    if (!direction || !at || parseDurationSeconds(row[iDuration] ?? "") <= 0) continue;
+    const who = (row[iWho] ?? "").trim();
+    const m = /^(.*?)\s*\(([^()]+)\)$/.exec(who);
+    const message = smsMessage({
+      address: m ? m[2] : who,
+      contact_name: m ? m[1] : "",
+      date: String(at.getTime()),
+      type: direction,
+    });
+    if (message) out.push(message);
+  }
+  return out;
+}
+
+/** Har personen et rigtigt navn fra telefonbogen – eller kun et nummer? */
+export function hasContactName(p: Pick<PersonSummary, "name" | "phone">): boolean {
+  const name = p.name.trim();
+  return name !== "" && name !== p.phone && !/^[+\d\s()-]+$/.test(name);
 }
 
 /** SMS- og opkaldsbackups er begge XML – rodelementet afgør, hvilken det er */

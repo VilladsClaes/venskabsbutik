@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { db as appDb } from "@/db";
 import * as s from "@/db/schema";
 import type { ArchiveKind, PersonSummary } from "./archive-parse";
-import { ARCHIVE_SOURCE } from "./archive-parse";
+import { ARCHIVE_SOURCE, hasContactName } from "./archive-parse";
 
 type Db = typeof appDb;
 
@@ -44,10 +44,13 @@ export async function saveArchiveSummary(db: Db, input: { kind: ArchiveKind; fil
 
   const targets: { person: PersonSummary; customerId: number }[] = [];
   const toCreate: PersonSummary[] = [];
+  let skipped = 0;
   for (const person of people) {
     const id = find(person);
     if (id) targets.push({ person, customerId: id });
-    else toCreate.push(person);
+    // Et nummer uden navn bliver ikke til en ny ven – det er oftest firmaer, koder og forkerte numre
+    else if (hasContactName(person)) toCreate.push(person);
+    else skipped++;
   }
   const matched = targets.length;
 
@@ -96,5 +99,5 @@ export async function saveArchiveSummary(db: Db, input: { kind: ArchiveKind; fil
     ...(inserts.length ? [db.insert(s.interactionStats).values(inserts)] : []),
   ]);
 
-  return { created: toCreate.length, matched, messageCount, personCount: targets.length };
+  return { created: toCreate.length, matched, skipped, messageCount, personCount: targets.length };
 }
