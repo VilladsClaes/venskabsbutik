@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  parseFacebookFriends,
+  parseFacebookThreads,
+  parseMbox,
+  parseSmsXml,
+  summarizeMessages,
+} from "./archive-parse";
+
+test("reads SMS Backup & Restore XML and counts sent and received", () => {
+  const xml = `<?xml version="1.0"?><smses count="2">
+    <sms address="+45 12 34 56 78" contact_name="Ada &amp; co" date="1230768000000" type="1" body="Hej"/>
+    <sms address="+45 12 34 56 78" contact_name="Ada &amp; co" date="1233446400000" type="2" body="Hej igen"/>
+    <sms address="" date="1233446400000" type="2"/>
+  </smses>`;
+  const summary = summarizeMessages(parseSmsXml(xml));
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0].name, "Ada & co");
+  assert.equal(summary[0].messageCount, 2);
+  assert.equal(summary[0].sentCount, 1);
+  assert.equal(summary[0].receivedCount, 1);
+  assert.deepEqual(summary[0].years, { "2009": 2 });
+  assert.equal(summary[0].phone, "+45 12 34 56 78");
+});
+
+test("finds the owner of an mbox from the most used sender", () => {
+  const mbox = [
+    "From me@example.org Mon Jan 1 00:00:00 2024",
+    "From: Me <me@example.org>",
+    "To: Ada <ada@example.org>",
+    "Date: Mon, 1 Jan 2024 10:00:00 +0000",
+    "",
+    "Hej",
+    "",
+    "From ada@example.org Mon Jan 2 00:00:00 2024",
+    "From: Ada <ada@example.org>",
+    "To: Me <me@example.org>",
+    "Date: Tue, 2 Jan 2024 10:00:00 +0000",
+    "",
+    "Hej igen",
+    "",
+    "From me@example.org Mon Jan 3 00:00:00 2024",
+    "From: Me <me@example.org>",
+    "To: Ada <ada@example.org>",
+    "Date: Wed, 3 Jan 2024 10:00:00 +0000",
+    "",
+    "Sidste",
+    "",
+  ].join("\n");
+  const summary = summarizeMessages(parseMbox(mbox));
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0].email, "ada@example.org");
+  assert.equal(summary[0].messageCount, 3);
+  assert.equal(summary[0].sentCount, 2);
+  assert.equal(summary[0].receivedCount, 1);
+  assert.equal(summary[0].firstAt, "2024-01-01");
+  assert.equal(summary[0].lastAt, "2024-01-03");
+});
+
+test("reads Facebook friends in old and new export formats", () => {
+  assert.deepEqual(parseFacebookFriends('{"friends_v2":[{"name":" Ada "},{"name":"ada"},{"name":""}]}'), [
+    { name: "Ada", email: "", phone: "" },
+  ]);
+  assert.deepEqual(parseFacebookFriends('{"friends":[{"name":"Grace"}]}'), [{ name: "Grace", email: "", phone: "" }]);
+  assert.throws(() => parseFacebookFriends("not json"));
+});
+
+test("reads Facebook message threads and counts the other person", () => {
+  const thread = JSON.stringify({
+    participants: [{ name: "Villads" }, { name: "Ada" }],
+    title: "Ada",
+    messages: [
+      { sender_name: "Villads", timestamp_ms: 1704067200000 },
+      { sender_name: "Ada", timestamp_ms: 1704153600000 },
+      { sender_name: "Ada", timestamp_ms: 1704240000000 },
+    ],
+  });
+  const summary = summarizeMessages(parseFacebookThreads([thread]));
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0].name, "Ada");
+  assert.equal(summary[0].messageCount, 3);
+  assert.equal(summary[0].sentCount, 1);
+  assert.equal(summary[0].receivedCount, 2);
+  assert.deepEqual(summary[0].years, { "2024": 3 });
+});

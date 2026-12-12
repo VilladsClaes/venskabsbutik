@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db, schema as s } from "@/db";
 import { requireAdmin } from "@/lib/auth";
 import { contactsSchema, duplicateReasons, normalizeContact, type ImportContact } from "@/lib/contact-import";
+import { fetchContactsFromGoogle, removeContactConnection } from "@/lib/contacts";
 
 async function existingContacts() {
   return db.select({ name: s.customers.name, email: s.customers.email, phone: s.customers.phone }).from(s.customers);
@@ -18,6 +19,22 @@ export async function previewContacts(input: ImportContact[]) {
     existing: duplicateReasons(contact, existing),
     batch: duplicateReasons(contact, contacts.filter((_, j) => i !== j)),
   }));
+}
+
+/** Henter vennelisten fra den tilsluttede Google-konto (server action til import-siden) */
+export async function fetchGoogleContactsAction() {
+  await requireAdmin();
+  try {
+    return { ok: true as const, ...(await fetchContactsFromGoogle()) };
+  } catch (e) {
+    return { ok: false as const, error: e instanceof Error ? e.message : "Kunne ikke hente kontakterne fra Google." };
+  }
+}
+
+export async function disconnectGoogleContacts() {
+  await requireAdmin();
+  await removeContactConnection();
+  revalidatePath("/admin/kunder/import");
 }
 
 export async function importContacts(input: ImportContact[]) {

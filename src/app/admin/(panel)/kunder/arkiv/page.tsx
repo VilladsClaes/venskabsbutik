@@ -1,0 +1,202 @@
+import Link from "next/link";
+import { desc, eq } from "drizzle-orm";
+import { AdminTitle, formatDate } from "@/components/admin-ui";
+import { ArchiveImport } from "@/components/archive-import";
+import { ClearArchiveButton } from "@/components/clear-archive";
+import { db, schema as s } from "@/db";
+import type { InteractionSource } from "@/db/schema";
+import { ARCHIVE_LABEL, type ArchiveKind } from "@/lib/archive-parse";
+
+const SOURCE_EMOJI: Record<string, string> = { sms: "📱", email: "✉️", sociale_medier: "📘" };
+const SOURCE_LABEL: Record<string, string> = { sms: "SMS", email: "E-mail", sociale_medier: "Facebook" };
+
+type Friend = {
+  id: number;
+  name: string;
+  sources: Set<InteractionSource>;
+  total: number;
+  years: Record<string, number>;
+  firstAt: string;
+  lastAt: string;
+};
+
+export default async function ArchivePage() {
+  const [stats, imports] = await Promise.all([
+    db
+      .select({
+        customerId: s.interactionStats.customerId,
+        name: s.customers.name,
+        source: s.interactionStats.source,
+        years: s.interactionStats.years,
+        firstAt: s.interactionStats.firstAt,
+        lastAt: s.interactionStats.lastAt,
+      })
+      .from(s.interactionStats)
+      .innerJoin(s.customers, eq(s.customers.id, s.interactionStats.customerId)),
+    db.select().from(s.archiveImports).orderBy(desc(s.archiveImports.createdAt)).limit(20),
+  ]);
+
+  const friends = new Map<number, Friend>();
+  for (const row of stats) {
+    let friend = friends.get(row.customerId);
+    if (!friend) {
+      friend = {
+        id: row.customerId,
+        name: row.name,
+        sources: new Set(),
+        total: 0,
+        years: {},
+        firstAt: row.firstAt,
+        lastAt: row.lastAt,
+      };
+      friends.set(row.customerId, friend);
+    }
+    friend.sources.add(row.source);
+    friend.firstAt = row.firstAt < friend.firstAt ? row.firstAt : friend.firstAt;
+    friend.lastAt = row.lastAt > friend.lastAt ? row.lastAt : friend.lastAt;
+    for (const [year, count] of Object.entries(row.years)) {
+      friend.years[year] = (friend.years[year] ?? 0) + count;
+      friend.total += count;
+    }
+  }
+  const top = [...friends.values()].sort((a, b) => b.total - a.total).slice(0, 100);
+  const totalMessages = [...friends.values()].reduce((n, f) => n + f.total, 0);
+
+  return (
+    <div className="max-w-6xl space-y-6">
+      <AdminTitle sub="Upload SMS'er, e-mails og Facebook-beskeder. Se hvem du har talt mest med gennem årene.">
+        Interaktions-arkivet 🗂️
+      </AdminTitle>
+      <div className="flex flex-wrap gap-4">
+        <Link href="/admin/kunder" className="font-semibold underline">← Tilbage til kunder</Link>
+        <Link href="/admin/kunder/import" className="font-semibold underline">Importér venner</Link>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="card p-4">
+          <span className="block text-sm text-ink-soft">Venner med beskeder</span>
+          <b className="font-display text-3xl">{friends.size}</b>
+        </div>
+        <div className="card p-4">
+          <span className="block text-sm text-ink-soft">Beskeder i alt</span>
+          <b className="font-display text-3xl">{totalMessages.toLocaleString("da-DK")}</b>
+        </div>
+        <div className="card p-4">
+          <span className="block text-sm text-ink-soft">Uploadede arkiver</span>
+          <b className="font-display text-3xl">{imports.length}</b>
+        </div>
+      </div>
+
+      <section className="card space-y-4 p-5">
+        <h2 className="text-xl font-bold">Upload et arkiv</h2>
+        <ArchiveImport />
+      </section>
+
+      <section className="card overflow-hidden">
+        <div className="p-5">
+          <h2 className="text-xl font-bold">Hvem har du talt mest med? 🏆</h2>
+          <p className="text-sm text-ink-soft">
+            Ranglisten tæller beskeder pr. år fra arkiverne. Uploader du en nyere eksport, bliver året opdateret – ikke
+            dobbelttalt.
+          </p>
+        </div>
+        {top.length === 0 ? (
+          <p className="px-5 pb-5 text-ink-soft">Ingen arkiver endnu. Upload en fil ovenfor for at komme i gang.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-ink text-white">
+                <tr>
+                  <th className="px-4 py-2">#</th>
+                  <th className="px-4 py-2">Ven</th>
+                  <th className="px-4 py-2">Kilder</th>
+                  <th className="px-4 py-2 text-right">Beskeder</th>
+                  <th className="px-4 py-2">Periode</th>
+                  <th className="min-w-40 px-4 py-2">Beskeder pr. år</th>
+                </tr>
+              </thead>
+              <tbody>
+                {top.map((friend, i) => {
+                  const years = Object.keys(friend.years).sort();
+                  const max = Math.max(1, ...Object.values(friend.years));
+                  return (
+                    <tr key={friend.id} className={i % 2 ? "bg-cream/60" : "bg-white"}>
+                      <td className="px-4 py-2 font-bold">{i + 1}</td>
+                      <td className="px-4 py-2">
+                        <Link href={`/admin/kunder/${friend.id}`} className="font-bold underline">
+                          {friend.name}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2">
+                        {[...friend.sources].map((source) => (
+                          <span key={source} title={SOURCE_LABEL[source] ?? source} className="mr-1">
+                            {SOURCE_EMOJI[source] ?? "💬"}
+                          </span>
+                        ))}
+                      </td>
+                      <td className="px-4 py-2 text-right font-display font-bold">
+                        {friend.total.toLocaleString("da-DK")}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2 text-ink-soft">
+                        {friend.firstAt.slice(0, 4)}–{friend.lastAt.slice(0, 4)}
+                      </td>
+                      <td className="px-4 py-2">
+                        <div className="flex items-end gap-0.5" role="img"
+                          aria-label={`${friend.name}: ${years.map((y) => `${y} ${friend.years[y]}`).join(", ")}`}>
+                          {years.map((year) => (
+                            <span
+                              key={year}
+                              className="inline-block w-2 rounded-sm bg-ocean"
+                              style={{ height: `${8 + (32 * friend.years[year]) / max}px`, opacity: 0.35 + (0.65 * friend.years[year]) / max }}
+                              title={`${year}: ${friend.years[year]} beskeder`}
+                            />
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {imports.length > 0 && (
+        <section className="card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+            <h2 className="text-xl font-bold">Uploadede filer</h2>
+            <ClearArchiveButton />
+          </div>
+          <table className="w-full text-left text-sm">
+            <thead className="bg-ink text-white">
+              <tr>
+                <th className="px-4 py-2">Kilde</th>
+                <th className="px-4 py-2">Fil</th>
+                <th className="px-4 py-2 text-right">Personer</th>
+                <th className="px-4 py-2 text-right">Beskeder</th>
+                <th className="px-4 py-2">Importeret</th>
+              </tr>
+            </thead>
+            <tbody>
+              {imports.map((row) => (
+                <tr key={row.id} className="border-t border-ink/10">
+                  <td className="px-4 py-2 font-semibold">{ARCHIVE_LABEL[row.kind as ArchiveKind] ?? row.kind}</td>
+                  <td className="max-w-64 truncate px-4 py-2" title={row.fileName}>{row.fileName}</td>
+                  <td className="px-4 py-2 text-right">{row.personCount}</td>
+                  <td className="px-4 py-2 text-right">{row.messageCount.toLocaleString("da-DK")}</td>
+                  <td className="whitespace-nowrap px-4 py-2">{formatDate(row.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <p className="text-sm text-ink-soft">
+        Analysen bygger kun på arkiver, du selv har uploadet. Beskederne bliver ikke gemt – kun antal, datoer og
+        kontaktoplysninger.
+      </p>
+    </div>
+  );
+}

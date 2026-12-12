@@ -1,0 +1,289 @@
+import type { InteractionSource } from "@/db/schema";
+import type { ImportContact } from "./contact-import";
+
+/**
+ * Læser arkiver i browseren og laver en kort oversigt pr. person.
+ * Selve beskederne forlader aldrig computeren – kun antal, datoer og kontaktoplysninger gemmes.
+ */
+
+export type ArchiveKind = "sms" | "email" | "facebook";
+
+export type RawMessage = {
+  /** Modpartens navn, hvis arkivet kender det */
+  name: string;
+  email?: string;
+  phone?: string;
+  /** Unik nøgle til at gruppere personen: e-mail, telefon eller navn */
+  handle: string;
+  at: Date;
+  outbound: boolean;
+};
+
+export type PersonSummary = {
+  name: string;
+  email: string;
+  phone: string;
+  handle: string;
+  messageCount: number;
+  sentCount: number;
+  receivedCount: number;
+  firstAt: string;
+  lastAt: string;
+  years: Record<string, number>;
+};
+
+export const ARCHIVE_SOURCE: Record<ArchiveKind, InteractionSource> = {
+  sms: "sms",
+  email: "email",
+  facebook: "sociale_medier",
+};
+
+export const ARCHIVE_LABEL: Record<ArchiveKind, string> = {
+  sms: "SMS",
+  email: "E-mail",
+  facebook: "Facebook",
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** Grupperer beskeder pr. person og tæller dem op pr. år */
+export function summarizeMessages(messages: RawMessage[]): PersonSummary[] {
+  type Acc = PersonSummary & { first: number; last: number };
+  const map = new Map<string, Acc>();
+  for (const m of messages) {
+    const handle = m.handle.trim().toLowerCase();
+    const t = m.at.getTime();
+    if (!handle || !Number.isFinite(t)) continue;
+    let p = map.get(handle);
+    if (!p) {
+      p = {
+        name: "",
+        email: "",
+        phone: "",
+        handle,
+        messageCount: 0,
+        sentCount: 0,
+        receivedCount: 0,
+        firstAt: "",
+        lastAt: "",
+        years: {},
+        first: t,
+        last: t,
+      };
+      map.set(handle, p);
+    }
+    p.messageCount++;
+    if (m.outbound) p.sentCount++;
+    else p.receivedCount++;
+    if (!p.name && m.name) p.name = m.name;
+    if (!p.email && m.email) p.email = m.email;
+    if (!p.phone && m.phone) p.phone = m.phone;
+    p.first = Math.min(p.first, t);
+    p.last = Math.max(p.last, t);
+    const year = String(m.at.getFullYear());
+    p.years[year] = (p.years[year] ?? 0) + 1;
+  }
+  return [...map.values()]
+    .map(({ first, last, ...p }) => ({
+      ...p,
+      name: p.name || p.email || p.phone || p.handle,
+      firstAt: isoDate(new Date(first)),
+      lastAt: isoDate(new Date(last)),
+    }))
+    .sort((a, b) => b.messageCount - a.messageCount);
+}
+
+const decodeEntities = (value: string) =>
+  value
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\da-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&amp;/g, "&");
+
+function parseAttributes(source: string): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  const re = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(source))) attrs[m[1].toLowerCase()] = decodeEntities(m[2] ?? m[3] ?? "");
+  return attrs;
+}
+
+/** SMS Backup & Restore (Android) eksporterer XML med <sms> og <mms> */
+export function parseSmsXml(text: string): RawMessage[] {
+  const out: RawMessage[] = [];
+  const re = /<(?:sms|mms)\b([^>]*?)\/?>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const attrs = parseAttributes(m[1]);
+    const address = attrs.address?.trim();
+    const at = new Date(Number(attrs.date));
+    if (!address || Number.isNaN(at.getTime())) continue;
+    out.push({
+      name: attrs.contact_name?.trim() ?? "",
+      email: "",
+      phone: address,
+      handle: address.replace(/[^\d+]/g, "") || address.toLowerCase(),
+      at,
+      outbound: attrs.type === "2",
+    });
+  }
+  return out;
+}
+
+type MailAddress = { name: string; email: string };
+
+export function parseAddresses(value: string): MailAddress[] {
+  const out: MailAddress[] = [];
+  const re = /([^,<]*?)\s*<([^<>\s]+@[^<>\s]+)>|([^\s,<>]+@[^\s,<>]+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(value))) {
+    const email = (m[2] ?? m[3] ?? "").trim().toLowerCase();
+    if (!email) continue;
+    const name = (m[1] ?? "").replace(/^["']|["']$/g, "").trim();
+    out.push({ name, email });
+  }
+  return out;
+}
+
+function parseHeaders(block: string): Map<string, string> {
+  const end = block.search(/\r?\n\r?\n/);
+  const head = end >= 0 ? block.slice(0, end) : block;
+  const headers = new Map<string, string>();
+  let current = "";
+  for (const line of head.split(/\r?\n/)) {
+    if (/^[ \t]/.test(line) && current) {
+      headers.set(current, `${headers.get(current) ?? ""} ${line.trim()}`);
+      continue;
+    }
+    const m = /^([\w-]+):\s*(.*)$/.exec(line);
+    if (m) {
+      current = m[1].toLowerCase();
+      headers.set(current, m[2].trim());
+    }
+  }
+  return headers;
+}
+
+/** Deler en mbox-fil (fx Google Takeout) i mails og udleder hvem der er "mig" */
+export function parseMbox(text: string, ownerEmails: string[] = []): RawMessage[] {
+  const starts: number[] = [];
+  const re = /^From .*\r?\n/gm;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) starts.push(m.index + m[0].length);
+  if (starts.length === 0) return [];
+
+  const blocks = starts.map((start, i) => text.slice(start, starts[i + 1] ?? text.length));
+  const parsed = blocks.map((block) => {
+    const headers = parseHeaders(block);
+    return {
+      from: parseAddresses(headers.get("from") ?? ""),
+      to: [...parseAddresses(headers.get("to") ?? ""), ...parseAddresses(headers.get("cc") ?? "")],
+      date: new Date(headers.get("date") ?? ""),
+    };
+  });
+
+  const owner = new Set(ownerEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
+  if (owner.size === 0) {
+    const counts = new Map<string, number>();
+    for (const mail of parsed) for (const a of mail.from) counts.set(a.email, (counts.get(a.email) ?? 0) + 1);
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (top) owner.add(top[0]);
+  }
+
+  const out: RawMessage[] = [];
+  for (const mail of parsed) {
+    if (Number.isNaN(mail.date.getTime()) || mail.from.length === 0) continue;
+    const sender = mail.from[0];
+    const outbound = owner.has(sender.email);
+    const counterparts = outbound ? mail.to.filter((a) => !owner.has(a.email)) : mail.from.filter((a) => !owner.has(a.email));
+    for (const person of counterparts) {
+      out.push({
+        name: person.name,
+        email: person.email,
+        handle: person.email,
+        at: mail.date,
+        outbound,
+      });
+    }
+  }
+  return out;
+}
+
+/** Facebook-eksport: friends_and_followers/friends.json (både gammelt og nyt format) */
+export function parseFacebookFriends(text: string): ImportContact[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("Filen er ikke en gyldig Facebook-eksport (JSON).");
+  }
+  const entries: unknown[] = [];
+  const collect = (value: unknown) => {
+    if (Array.isArray(value)) entries.push(...value);
+  };
+  collect(data);
+  if (data && typeof data === "object") {
+    for (const key of ["friends_v2", "friends", "friends_and_followers"]) collect((data as Record<string, unknown>)[key]);
+  }
+  const seen = new Set<string>();
+  const contacts: ImportContact[] = [];
+  for (const entry of entries) {
+    const raw = typeof entry === "string" ? entry : (entry as { name?: unknown })?.name;
+    if (typeof raw !== "string") continue;
+    const name = raw.trim().replace(/\s+/g, " ").slice(0, 120);
+    if (!name) continue;
+    const key = name.toLocaleLowerCase("da-DK");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    contacts.push({ name, email: "", phone: "" });
+  }
+  return contacts;
+}
+
+type FacebookThread = {
+  participants?: { name?: string }[];
+  messages?: { sender_name?: string; timestamp_ms?: number }[];
+  title?: string;
+};
+
+/** Facebook-eksport: messages/inbox/<tråd>/message_1.json (én fil pr. tråd) */
+export function parseFacebookThreads(texts: string[]): RawMessage[] {
+  const out: RawMessage[] = [];
+  for (const text of texts) {
+    let data: FacebookThread;
+    try {
+      data = JSON.parse(text) as FacebookThread;
+    } catch {
+      throw new Error("Filen er ikke en gyldig Facebook-beskedfil (JSON).");
+    }
+    const names = (data.participants ?? [])
+      .map((p) => (p?.name ?? "").trim())
+      .filter((n) => n.length > 0);
+    if (names.length < 2 || !Array.isArray(data.messages)) continue;
+    const title = (data.title ?? "").trim();
+    // I en 1:1-tråd er titlen den anden person – så ved vi, hvem "jeg" er
+    const owner = names.find((n) => n !== title) ?? names[0];
+    for (const message of data.messages) {
+      const at = new Date(Number(message.timestamp_ms));
+      const sender = (message.sender_name ?? "").trim();
+      if (!sender || Number.isNaN(at.getTime())) continue;
+      // Skriver jeg, tælles alle de andre; skriver de, tælles afsenderen
+      const counterparts = sender === owner ? names.filter((n) => n !== sender) : [sender];
+      for (const other of counterparts) {
+        out.push({
+          name: other,
+          email: "",
+          phone: "",
+          handle: other.toLocaleLowerCase("da-DK"),
+          at,
+          outbound: sender === owner,
+        });
+      }
+    }
+  }
+  return out;
+}

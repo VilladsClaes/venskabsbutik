@@ -1,5 +1,5 @@
 import Papa from "papaparse";
-import { contactSchema, contactsSchema, normalizeContact } from "./contact-import";
+import { contactSchema, contactsSchema, MAX_CONTACTS, normalizeContact } from "./contact-import";
 
 export type ContactCsv = { headers: string[]; rows: string[][] };
 export type ContactColumns = { name: string; surname: string; email: string; phone: string };
@@ -11,8 +11,8 @@ export function parseContactCsv(text: string): ContactCsv {
   });
   if (parsed.errors.length) throw new Error("CSV-filen kunne ikke læses. Kontrollér formatet og UTF-8-kodningen.");
   const [headers, ...rows] = parsed.data;
-  if (!headers || !rows.length || rows.length > 200) {
-    throw new Error("CSV-filen skal indeholde en overskriftslinje og mellem 1 og 200 kontakter.");
+  if (!headers || !rows.length || rows.length > MAX_CONTACTS) {
+    throw new Error(`CSV-filen skal indeholde en overskriftslinje og mellem 1 og ${MAX_CONTACTS} kontakter.`);
   }
   if (headers.length < 2 || rows.some((row) => row.length !== headers.length)) {
     throw new Error("CSV-filen har ikke samme antal kolonner på alle linjer.");
