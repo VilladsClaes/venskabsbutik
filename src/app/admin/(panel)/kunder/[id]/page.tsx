@@ -28,6 +28,7 @@ import {
   yearAtAge,
 } from "@/lib/life-archive";
 import { SITE_URL } from "@/lib/site";
+import { ArchiveStats } from "@/components/archive-stats";
 
 export default async function CustomerDetail({ params }: PageProps<"/admin/kunder/[id]">) {
   const { id } = await params;
@@ -37,6 +38,7 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
       orders: { orderBy: desc(s.orders.createdAt) },
       periods: { orderBy: asc(s.friendPeriods.fromAge) },
       interactions: { orderBy: desc(s.interactions.date) },
+      interactionStats: true,
     },
   });
   if (!c) notFound();
@@ -237,6 +239,7 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
         </div>
 
         <div className="space-y-6">
+          {c.interactionStats.length > 0 && <ArchiveStats stats={c.interactionStats} name={c.name} />}
           <section className="card space-y-4 p-5">
             <h2 className="text-xl font-bold">Øjeblikke ({c.interactions.length})</h2>
             <form action={addInteraction.bind(null, c.id)} className="space-y-3 rounded-xl bg-cream p-3">

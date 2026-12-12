@@ -231,7 +231,7 @@ export const INTERACTION_KINDS = [
 export type InteractionKind = (typeof INTERACTION_KINDS)[number];
 
 /** Hvilke arkiver der kan uploades til interaktions-arkivet */
-export const ARCHIVE_KINDS = ["sms", "email", "facebook"] as const;
+export const ARCHIVE_KINDS = ["sms", "calls", "email", "facebook"] as const;
 export type ArchiveKind = (typeof ARCHIVE_KINDS)[number];
 
 export const INTERACTION_SOURCES = [
