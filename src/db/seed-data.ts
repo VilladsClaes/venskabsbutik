@@ -1329,6 +1329,36 @@ export const seedProducts: SeedProduct[] = [
       { authorName: "Annette", emoji: "📬", text: "Den første i hver måned glæder jeg mig som et barn. I september fik jeg en sky over Skagen." },
     ],
   },
+  {
+    slug: "jeg-navngiver-din-baby",
+    name: "Jeg navngiver din baby",
+    tagline: "Jeg finder det perfekte navn til din baby",
+    headline: "Jeg navngiver din baby – ud fra alle godkendte danske navne",
+    summary: "Tre gennemtænkte navneforslag med betydning, udtale og en god historie.",
+    description:
+      "At finde navn til en ny baby er en af de sværeste beslutninger, man skal tage på tom mave og uden søvn. Derfor tager jeg den for jer (med hjælp fra jer).\n\nJeg bruger listen over alle godkendte danske fornavne fra Familieretshuset, og jeg stiller skarpt på jeres ønsker: nordisk, klassisk, kort, sjældent, unisex eller noget helt nyt bygget af navneled. Du får tre gennemtænkte forslag med udtale, betydning og hvorfor netop det navn klæder jeres baby.\n\nDu kan også selv prøve kræfter med listerne og navnegeneratoren i Navneværkstedet herunder, inden du bestiller – eller bare for sjov.",
+    goodFor: ["Vordende forældre", "En der ikke kan blive enige med sin partner", "En gave til de nybagte forældre"],
+    finePrint:
+      "Et navneforslag er en anbefaling – I bestemmer naturligvis selv. Forslagene er godkendte fornavne, men den endelige registrering klarer I hos Familieretshuset.",
+    delivery: "Forslagene leveres digitalt – på mail eller som en lille lydfil, hvor jeg siger navnene højt.",
+    emoji: "👶",
+    color: "#ffd6c9",
+    category: "smaa-tanker",
+    price: 280,
+    legacyPath: "/start",
+    media: [img("jeg-navngiver-din-baby.png", "Navneklodser med bogstaver til en ny baby")],
+    questions: [
+      { label: "Har I nogle ønsker eller krav til navnet? (fx nordisk, kort, unisex …)", kind: "textarea" },
+      { label: "Skal det være pige, dreng eller overraskelse?", required: true },
+    ],
+    sampleTestimonials: [
+      {
+        authorName: "Maja",
+        emoji: "👶",
+        text: "Han foreslog “Vilje” som det tredje bud. Vi havde ikke selv turdet. Nu står det på dåbsattesten.",
+      },
+    ],
+  },
 ];
 
 export const seedSettings: Record<string, string> = {

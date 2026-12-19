@@ -80,6 +80,14 @@ export const EXPERIENCES = [
     text: "Lyt til godnathistorierne under en stjernehimmel.",
     products: ["godnathistorie"],
   },
+  {
+    slug: "navngivning",
+    title: "Navneværkstedet",
+    emoji: "👶",
+    color: "#ffd6c9",
+    text: "Søg i alle godkendte danske navne, og byg nye navne af navneled.",
+    products: ["jeg-navngiver-din-baby"],
+  },
 ] as const;
 
 export type ExperienceSlug = (typeof EXPERIENCES)[number]["slug"];
