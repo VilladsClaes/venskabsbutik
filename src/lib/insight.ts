@@ -1,10 +1,18 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db, schema as s } from "@/db";
-import { parseStoredMessages } from "./archive-parse";
+import { INTERACTION_SOURCES, type InteractionSource } from "@/db/schema";
+import { parseStoredMessages, type StoredMessage } from "./archive-parse";
+
+async function insightCustomerId(token: string) {
+  if (!/^[A-Za-z0-9_-]{32,}$/.test(token)) return null;
+  const c = await db.query.customers.findFirst({ where: eq(s.customers.insightToken, token), columns: { id: true } });
+  return c?.id ?? null;
+}
 
 /**
  * Alt butikken har gemt om én person – det de har ret til at se og tage med sig (GDPR art. 15 og 20).
  * Kun hemmelige nøgler og rent tekniske felter er udeladt; noter og betragtninger er med.
+ * Selve beskedteksterne hentes først med loadInsightConversation eller getInsightConversations.
  */
 export async function getInsight(token: string) {
   if (!/^[A-Za-z0-9_-]{32,}$/.test(token)) return null;
@@ -20,7 +28,7 @@ export async function getInsight(token: string) {
       },
       archiveConversations: {
         orderBy: asc(s.archiveConversations.id),
-        columns: { source: true, handle: true, messageCount: true, messages: true },
+        columns: { source: true, handle: true, messageCount: true },
       },
       orders: {
         orderBy: desc(s.orders.createdAt),
@@ -50,8 +58,33 @@ export async function getInsight(token: string) {
 
 export type Insight = NonNullable<Awaited<ReturnType<typeof getInsight>>>;
 
+/** Henter og dekrypterer én kildes samtaler for et indsigtslink – først når de vises */
+export async function loadInsightConversation(token: string, source: InteractionSource): Promise<StoredMessage[]> {
+  if (!INTERACTION_SOURCES.includes(source)) return [];
+  const customerId = await insightCustomerId(token);
+  if (!customerId) return [];
+  const rows = await db
+    .select({ messages: s.archiveConversations.messages })
+    .from(s.archiveConversations)
+    .where(and(eq(s.archiveConversations.customerId, customerId), eq(s.archiveConversations.source, source)));
+  return rows.flatMap((row) => parseStoredMessages(row.messages)).sort((a, b) => a.at - b.at);
+}
+
+/** Alle samtaler med beskeder – bruges kun til JSON-eksporten, når personen selv henter sine data */
+export async function getInsightConversations(token: string) {
+  const customerId = await insightCustomerId(token);
+  if (!customerId) return null;
+  return db.query.archiveConversations.findMany({
+    where: eq(s.archiveConversations.customerId, customerId),
+    orderBy: asc(s.archiveConversations.id),
+    columns: { source: true, handle: true, messageCount: true, messages: true },
+  });
+}
+
+type InsightConversation = NonNullable<Awaited<ReturnType<typeof getInsightConversations>>>[number];
+
 /** Maskinlæsbar udgave til download */
-export function insightExport(c: Insight) {
+export function insightExport(c: Insight, conversations: InsightConversation[]) {
   return {
     eksporteret: new Date().toISOString(),
     dataansvarlig: "Villads Claes · Venskabsbutikken",
@@ -81,7 +114,7 @@ export function insightExport(c: Insight) {
       seneste: st.lastAt,
       antalPrAar: st.years,
     })),
-    samtaler: c.archiveConversations.map((conv) => ({
+    samtaler: conversations.map((conv) => ({
       kilde: conv.source,
       nummerEllerAdresse: conv.handle,
       antalBeskeder: conv.messageCount,

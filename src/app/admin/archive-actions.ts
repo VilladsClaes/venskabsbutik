@@ -1,12 +1,13 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema as s } from "@/db";
-import { ARCHIVE_KINDS } from "@/db/schema";
+import { ARCHIVE_KINDS, INTERACTION_SOURCES, type InteractionSource } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { saveArchiveSummary } from "@/lib/archive-save";
-import { MAX_MESSAGE_CHARS } from "@/lib/archive-parse";
+import { MAX_MESSAGE_CHARS, parseStoredMessages, type StoredMessage } from "@/lib/archive-parse";
 
 const summarySchema = z
   .object({
@@ -61,6 +62,21 @@ export async function importArchive(input: unknown) {
     console.error("Arkiv-import fejlede", e);
     return { ok: false as const, error: "Importen mislykkedes. Kontrollér arkivet, og prøv igen." };
   }
+}
+
+const conversationSourceSchema = z.enum(INTERACTION_SOURCES);
+
+/** Henter og dekrypterer én kildes samtaler med en ven – først når brugeren trykker “Vis samtaler” */
+export async function loadCustomerConversation(customerId: number, source: InteractionSource): Promise<StoredMessage[]> {
+  await requireAdmin();
+  if (!Number.isInteger(customerId) || customerId <= 0) return [];
+  const parsed = conversationSourceSchema.safeParse(source);
+  if (!parsed.success) return [];
+  const rows = await db
+    .select({ messages: s.archiveConversations.messages })
+    .from(s.archiveConversations)
+    .where(and(eq(s.archiveConversations.customerId, customerId), eq(s.archiveConversations.source, parsed.data)));
+  return rows.flatMap((row) => parseStoredMessages(row.messages)).sort((a, b) => a.at - b.at);
 }
 
 /** Sletter alle tal fra arkiverne – menneskene og deres noter bliver stående */

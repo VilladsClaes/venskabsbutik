@@ -30,7 +30,7 @@ import {
 import { SITE_URL } from "@/lib/site";
 import { ArchiveConversations } from "@/components/archive-conversations";
 import { ArchiveStats } from "@/components/archive-stats";
-import { parseStoredMessages } from "@/lib/archive-parse";
+import { loadCustomerConversation } from "@/app/admin/archive-actions";
 
 export default async function CustomerDetail({ params }: PageProps<"/admin/kunder/[id]">) {
   const { id } = await params;
@@ -41,16 +41,11 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
       periods: { orderBy: asc(s.friendPeriods.fromAge) },
       interactions: { orderBy: desc(s.interactions.date) },
       interactionStats: true,
-      archiveConversations: true,
+      // Kun oversigten – beskedteksterne hentes og dekrypteres først, når de vises
+      archiveConversations: { columns: { source: true, messageCount: true } },
     },
   });
   if (!c) notFound();
-  const conversations = c.archiveConversations.map((conv) => ({
-    source: conv.source,
-    handle: conv.handle,
-    messageCount: conv.messageCount,
-    messages: parseStoredMessages(conv.messages),
-  }));
   const orders = c.orders.map((o) => ({ ...o, customer: { name: c.name } }));
   const nowAge = villadsAge();
   const rel = c.relation ? RELATION_INFO[c.relation] : RELATION_INFO.andet;
@@ -249,10 +244,11 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
 
         <div className="space-y-6">
           {c.interactionStats.length > 0 && <ArchiveStats stats={c.interactionStats} name={c.name} />}
-          {conversations.length > 0 && (
+          {c.archiveConversations.length > 0 && (
             <ArchiveConversations
               name={c.name}
-              conversations={conversations}
+              conversations={c.archiveConversations}
+              loadMessages={loadCustomerConversation.bind(null, c.id)}
               intro="Beskedteksterne fra arkiverne ligger krypteret i databasen. Vælg en kilde, søg – eller vis samtalen."
             />
           )}

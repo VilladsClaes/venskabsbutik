@@ -4,11 +4,10 @@ import { useMemo, useState } from "react";
 import type { InteractionSource } from "@/db/schema";
 import type { StoredMessage } from "@/lib/archive-parse";
 
-export type Conversation = {
+/** Let oversigt pr. kilde – selve beskederne hentes og dekrypteres først, når de vises */
+export type ConversationSummary = {
   source: InteractionSource;
-  handle: string;
   messageCount: number;
-  messages: StoredMessage[];
 };
 
 const LABEL: Record<string, { emoji: string; name: string }> = {
@@ -24,21 +23,23 @@ const dateFormat = new Intl.DateTimeFormat("da-DK", { dateStyle: "short", timeSt
 export function ArchiveConversations({
   name,
   conversations,
+  loadMessages,
   intro = "Beskedteksterne fra arkiverne ligger krypteret i databasen.",
   headingClass = "text-xl",
 }: {
   name: string;
-  conversations: Conversation[];
+  conversations: ConversationSummary[];
+  /** Henter og dekrypterer én kildes samtaler på serveren */
+  loadMessages: (source: InteractionSource) => Promise<StoredMessage[]>;
   intro?: string;
   headingClass?: string;
 }) {
   // En ven kan have flere numre eller adresser i samme kilde – de vises som én samtale pr. kilde
   const grouped = useMemo(() => {
-    const map = new Map<InteractionSource, { source: InteractionSource; messageCount: number; messages: StoredMessage[] }>();
+    const map = new Map<InteractionSource, { source: InteractionSource; messageCount: number }>();
     for (const c of conversations) {
-      const g = map.get(c.source) ?? { source: c.source, messageCount: 0, messages: [] };
+      const g = map.get(c.source) ?? { source: c.source, messageCount: 0 };
       g.messageCount += c.messageCount;
-      g.messages.push(...c.messages);
       map.set(c.source, g);
     }
     return [...map.values()].sort((a, b) => b.messageCount - a.messageCount);
@@ -47,16 +48,44 @@ export function ArchiveConversations({
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState(false);
+  const [messagesBySource, setMessagesBySource] = useState<Partial<Record<InteractionSource, StoredMessage[]>>>({});
+  const [loadingSource, setLoadingSource] = useState<InteractionSource | null>(null);
+  const [error, setError] = useState("");
   const current = grouped.find((c) => c.source === source) ?? grouped[0];
-  const all = useMemo(() => [...(current?.messages ?? [])].sort((a, b) => b.at - a.at), [current]);
+  const loaded = current ? messagesBySource[current.source] : undefined;
+  const loading = !!current && loadingSource === current.source && !loaded;
+  const all = useMemo(() => [...(loaded ?? [])].sort((a, b) => b.at - a.at), [loaded]);
   const q = query.trim().toLowerCase();
   const filtered = q ? all.filter((m) => m.text.toLowerCase().includes(q)) : all;
   const shown = filtered.slice(0, limit);
   const nameLabel = name.split(" ")[0] || name;
 
+  async function ensureLoaded(src: InteractionSource) {
+    if (messagesBySource[src] || loadingSource === src) return;
+    setLoadingSource(src);
+    setError("");
+    try {
+      const messages = await loadMessages(src);
+      setMessagesBySource((prev) => ({ ...prev, [src]: messages }));
+    } catch {
+      setError("Kunne ikke hente samtalerne. Prøv igen.");
+    } finally {
+      setLoadingSource((cur) => (cur === src ? null : cur));
+    }
+  }
+
+  async function toggle() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    if (current) await ensureLoaded(current.source);
+  }
+
   function download() {
-    if (!current) return;
-    const lines = [...(current.messages ?? [])]
+    if (!current || !loaded) return;
+    const lines = [...loaded]
       .sort((a, b) => a.at - b.at)
       .map((m) => `[${dateFormat.format(new Date(m.at))}] ${m.out ? "Villads" : nameLabel}: ${m.text || "(vedhæftning)"}`);
     const blob = new Blob([`${lines.join("\n")}\n`], { type: "text/plain;charset=utf-8" });
@@ -69,6 +98,7 @@ export function ArchiveConversations({
   }
 
   const total = grouped.reduce((n, c) => n + c.messageCount, 0);
+  const sourceName = current ? (LABEL[current.source]?.name ?? current.source) : "";
 
   return (
     <section className="card space-y-4 p-5">
@@ -77,7 +107,7 @@ export function ArchiveConversations({
           <h2 className={`${headingClass} font-bold`}>💬 Samtaler</h2>
           <p className="text-sm text-ink-soft">{intro}</p>
         </div>
-        {current && current.messages.length > 0 && (
+        {loaded && loaded.length > 0 && (
           <button type="button" className="btn btn-white !py-1.5 text-sm" onClick={download}>
             ⬇ Hent som tekst
           </button>
@@ -94,6 +124,8 @@ export function ArchiveConversations({
                 setSource(c.source);
                 setQuery("");
                 setLimit(PAGE);
+                setError("");
+                if (open) void ensureLoaded(c.source);
               }}
               className={`rounded-full border-2 border-ink px-3 py-1 text-sm font-semibold ${
                 c.source === current?.source ? "bg-sun" : "bg-white hover:bg-cream"
@@ -116,8 +148,10 @@ export function ArchiveConversations({
               <input
                 value={query}
                 onChange={(event) => {
-                  setQuery(event.target.value);
+                  const value = event.target.value;
+                  setQuery(value);
                   setLimit(PAGE);
+                  if (value.trim()) void ensureLoaded(current.source);
                 }}
                 className="input mt-1"
                 placeholder="Fx et navn, et sted eller en joke"
@@ -127,19 +161,38 @@ export function ArchiveConversations({
               type="button"
               className="btn btn-white !py-1.5 self-end text-sm"
               aria-expanded={open}
-              onClick={() => setOpen((v) => !v)}
+              disabled={loading}
+              onClick={() => void toggle()}
             >
-              {open ? "Skjul samtaler" : "Vis samtaler"}
+              {loading ? "Henter samtaler …" : open ? "Skjul samtaler" : "Vis samtaler"}
             </button>
           </div>
-          <p className="text-sm text-ink-soft" role="status">
-            {q
-              ? `${filtered.length.toLocaleString("da-DK")} beskeder matcher`
-              : `${all.length.toLocaleString("da-DK")} beskeder fra ${LABEL[current.source]?.name ?? current.source}`}
-            {open && shown.length < filtered.length &&
-              ` – viser de nyeste ${shown.length.toLocaleString("da-DK")}`}
-          </p>
-          {open && (
+          {!error && (
+            <p className="text-sm text-ink-soft" role="status">
+              {loading
+                ? "Henter samtaler …"
+                : !loaded
+                  ? `${current.messageCount.toLocaleString("da-DK")} beskeder fra ${sourceName} – hentes, når du trykker Vis samtaler`
+                  : q
+                    ? `${filtered.length.toLocaleString("da-DK")} beskeder matcher`
+                    : `${all.length.toLocaleString("da-DK")} beskeder fra ${sourceName}`}
+              {open && loaded && shown.length < filtered.length &&
+                ` – viser de nyeste ${shown.length.toLocaleString("da-DK")}`}
+            </p>
+          )}
+          {error && !loaded && (
+            <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-coral" role="alert">
+              {error}
+              <button
+                type="button"
+                className="btn btn-white !py-1.5 text-sm"
+                onClick={() => void ensureLoaded(current.source)}
+              >
+                Prøv igen
+              </button>
+            </p>
+          )}
+          {open && loaded && (
             <>
               {shown.length === 0 ? (
                 <p className="text-ink-soft">{q ? "Ingen beskeder matcher søgningen." : "Ingen beskeder i samtalen."}</p>
