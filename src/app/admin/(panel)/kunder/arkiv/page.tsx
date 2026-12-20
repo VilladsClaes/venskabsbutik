@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { AdminTitle, formatDate } from "@/components/admin-ui";
 import { ArchiveImport } from "@/components/archive-import";
 import { ARCHIVE_SOURCE_EMOJI, ARCHIVE_SOURCE_LABEL } from "@/components/archive-stats";
 import { ClearArchiveButton } from "@/components/clear-archive";
+import { ConversationSearch } from "@/components/conversation-search";
 import { db, schema as s } from "@/db";
 import type { InteractionSource } from "@/db/schema";
 import { ARCHIVE_LABEL, type ArchiveKind } from "@/lib/archive-parse";
@@ -22,7 +23,7 @@ type Friend = {
 };
 
 export default async function ArchivePage() {
-  const [stats, imports] = await Promise.all([
+  const [stats, imports, convTotals, allOrders] = await Promise.all([
     db
       .select({
         customerId: s.interactionStats.customerId,
@@ -35,6 +36,16 @@ export default async function ArchivePage() {
       .from(s.interactionStats)
       .innerJoin(s.customers, eq(s.customers.id, s.interactionStats.customerId)),
     db.select().from(s.archiveImports).orderBy(desc(s.archiveImports.createdAt)).limit(20),
+    db
+      .select({
+        customerId: s.archiveConversations.customerId,
+        name: s.customers.name,
+        total: sql<number>`coalesce(sum(${s.archiveConversations.messageCount}), 0)`,
+      })
+      .from(s.archiveConversations)
+      .innerJoin(s.customers, eq(s.customers.id, s.archiveConversations.customerId))
+      .groupBy(s.archiveConversations.customerId),
+    db.select({ customerId: s.orders.customerId, createdAt: s.orders.createdAt }).from(s.orders),
   ]);
 
   const friends = new Map<number, Friend>();
@@ -62,6 +73,35 @@ export default async function ArchivePage() {
   }
   const top = [...friends.values()].sort((a, b) => b.total - a.total).slice(0, 100);
   const totalMessages = [...friends.values()].reduce((n, f) => n + f.total, 0);
+
+  const CONVERSATION_SOURCES = ["sms", "email", "sociale_medier"] as const;
+  const friendsWithConversations = [...friends.values()].filter((f) => CONVERSATION_SOURCES.some((src) => f.sources.has(src)));
+  const sourceCoverage = CONVERSATION_SOURCES.map((source) => ({
+    source,
+    count: friendsWithConversations.filter((f) => f.sources.has(source)).length,
+  }));
+  const missingSourceFriends = friendsWithConversations
+    .filter((f) => CONVERSATION_SOURCES.some((source) => !f.sources.has(source)))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 15);
+
+  const lastOrder = new Map<number, Date>();
+  for (const order of allOrders) {
+    if (order.customerId === null) continue;
+    const prev = lastOrder.get(order.customerId);
+    if (!prev || order.createdAt > prev) lastOrder.set(order.customerId, order.createdAt);
+  }
+  const giftCutoff = new Date().getTime() - 365 * 24 * 60 * 60 * 1000;
+  const toRemember = convTotals
+    .map((row) => ({
+      customerId: row.customerId,
+      name: row.name,
+      total: Number(row.total),
+      lastOrder: lastOrder.get(row.customerId) ?? null,
+    }))
+    .filter((row) => !row.lastOrder || row.lastOrder.getTime() < giftCutoff)
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 20);
 
   return (
     <div className="max-w-6xl space-y-6">
@@ -92,6 +132,8 @@ export default async function ArchivePage() {
         <h2 className="text-xl font-bold">Upload et arkiv</h2>
         <ArchiveImport />
       </section>
+
+      <ConversationSearch />
 
       <section className="card overflow-hidden">
         <div className="p-5">
@@ -194,9 +236,79 @@ export default async function ArchivePage() {
         </section>
       )}
 
+      <section className="card space-y-4 p-5">
+        <div>
+          <h2 className="text-xl font-bold">📊 Dækning af arkivet</h2>
+          <p className="text-sm text-ink-soft">
+            Hvilke kilder der er med for vennerne med samtaler. Upload en ny eksport for at dække flere år.
+          </p>
+        </div>
+        <ul className="flex flex-wrap gap-3">
+          {sourceCoverage.map((c) => (
+            <li key={c.source} className="rounded-xl bg-cream px-4 py-2">
+              <span className="block text-sm text-ink-soft">
+                {ARCHIVE_SOURCE_EMOJI[c.source]} {ARCHIVE_SOURCE_LABEL[c.source]}
+              </span>
+              <b className="font-display text-2xl">{c.count.toLocaleString("da-DK")}</b>{" "}
+              <span className="text-sm text-ink-soft">af {friendsWithConversations.length.toLocaleString("da-DK")} venner</span>
+            </li>
+          ))}
+        </ul>
+        {missingSourceFriends.length > 0 ? (
+          <details>
+            <summary className="cursor-pointer font-semibold">
+              Vis venner, der mangler en kilde ({friendsWithConversations.filter((f) => CONVERSATION_SOURCES.some((src) => !f.sources.has(src))).length.toLocaleString("da-DK")})
+            </summary>
+            <ul className="mt-2 space-y-1 text-sm">
+              {missingSourceFriends.map((f) => (
+                <li key={f.id}>
+                  <Link href={`/admin/kunder/${f.id}`} className="font-semibold underline">
+                    {f.name}
+                  </Link>{" "}
+                  <span className="text-ink-soft">
+                    – mangler {CONVERSATION_SOURCES.filter((src) => !f.sources.has(src)).map((src) => ARCHIVE_SOURCE_LABEL[src]).join(", ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : (
+          <p className="text-sm text-ink-soft">Alle venner med samtaler har både SMS, e-mail og Facebook i arkivet.</p>
+        )}
+      </section>
+
+      <section className="card space-y-4 p-5">
+        <div>
+          <h2 className="text-xl font-bold">🎁 Venner at huske på</h2>
+          <p className="text-sm text-ink-soft">
+            Intern huskeliste: venner med mange beskeder i arkivet, som ikke har fået en gave eller ordre inden for de sidste 12
+            måneder. Vises ikke for vennen.
+          </p>
+        </div>
+        {toRemember.length === 0 ? (
+          <p className="text-sm text-ink-soft">Ingen venner på listen lige nu.</p>
+        ) : (
+          <ul className="space-y-1 text-sm">
+            {toRemember.map((f) => (
+              <li key={f.customerId} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink/10 pb-1">
+                <span>
+                  <Link href={`/admin/kunder/${f.customerId}`} className="font-semibold underline">
+                    {f.name}
+                  </Link>{" "}
+                  <span className="text-ink-soft">· {f.total.toLocaleString("da-DK")} beskeder</span>
+                </span>
+                <span className="text-ink-soft">
+                  {f.lastOrder ? `Sidste ordre ${formatDate(f.lastOrder, false)}` : "Ingen ordrer endnu"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <p className="text-sm text-ink-soft">
-        Analysen bygger kun på arkiver, du selv har uploadet. Beskederne bliver ikke gemt – kun antal, datoer og
-        kontaktoplysninger.
+        Analysen bygger kun på arkiver, du selv har uploadet. Beskedteksterne ligger krypteret i databasen og vises kun for
+        dig og i vennens indsigtslink.
       </p>
     </div>
   );

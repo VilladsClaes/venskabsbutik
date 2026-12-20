@@ -30,6 +30,7 @@ import {
 import { SITE_URL } from "@/lib/site";
 import { ArchiveConversations } from "@/components/archive-conversations";
 import { ArchiveStats } from "@/components/archive-stats";
+import { FriendInsights } from "@/components/friend-insights";
 import { loadCustomerConversation } from "@/app/admin/archive-actions";
 
 export default async function CustomerDetail({ params }: PageProps<"/admin/kunder/[id]">) {
@@ -43,6 +44,8 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
       interactionStats: true,
       // Kun oversigten – beskedteksterne hentes og dekrypteres først, når de vises
       archiveConversations: { columns: { source: true, messageCount: true } },
+      yearNotes: { orderBy: asc(s.yearNotes.year) },
+      yearQuotes: { orderBy: asc(s.yearQuotes.year), columns: { id: true, year: true, text: true } },
     },
   });
   if (!c) notFound();
@@ -250,6 +253,16 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
               conversations={c.archiveConversations}
               loadMessages={loadCustomerConversation.bind(null, c.id)}
               intro="Beskedteksterne fra arkiverne ligger krypteret i databasen. Vælg en kilde, søg – eller vis samtalen."
+            />
+          )}
+          {c.archiveConversations.length > 0 && (
+            <FriendInsights
+              customerId={c.id}
+              name={c.name}
+              yearNotes={c.yearNotes.map((n) => ({ year: n.year, body: n.body }))}
+              yearQuotes={c.yearQuotes.map((q) => ({ id: q.id, year: q.year, text: q.text }))}
+              periodLabels={c.periods.map((p) => p.label)}
+              momentTitles={c.interactions.map((i) => i.title)}
             />
           )}
           <section className="card space-y-4 p-5">

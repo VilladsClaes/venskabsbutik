@@ -22,6 +22,7 @@ export async function getInsight(token: string) {
       periods: { orderBy: asc(s.friendPeriods.fromAge) },
       interactions: { orderBy: asc(s.interactions.date) },
       yearNotes: { orderBy: asc(s.yearNotes.year) },
+      yearQuotes: { orderBy: [asc(s.yearQuotes.year), asc(s.yearQuotes.id)], columns: { id: true, year: true, text: true } },
       interactionStats: {
         orderBy: asc(s.interactionStats.firstAt),
         columns: { source: true, handle: true, firstAt: true, lastAt: true, years: true },
@@ -124,6 +125,7 @@ export function insightExport(c: Insight, conversations: InsightConversation[]) 
         tekst: m.text,
       })),
     })),
+    samtaleCitater: c.yearQuotes.map((q) => ({ aar: q.year, tekst: q.text })),
     aaretsGangHilsner: c.yearNotes.map((n) => ({ aar: n.year, tekst: n.body })),
     ordrer: c.orders,
   };

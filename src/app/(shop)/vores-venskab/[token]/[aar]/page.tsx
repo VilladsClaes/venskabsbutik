@@ -30,6 +30,7 @@ export default async function WrappedPage({ params }: PageProps<"/vores-venskab/
   const sm = yearSummary(year, c.interactions, c.periods);
   if (sm.moments.length === 0) notFound();
   const note = c.yearNotes.find((n) => n.year === year)?.body.trim();
+  const quotes = c.yearQuotes.filter((q) => q.year === year);
   const rel = c.relation ? RELATION_INFO[c.relation] : RELATION_INFO.andet;
   const firstName = (c.nickname || c.name).split(" ")[0];
   const top = sm.kinds[0];
@@ -88,6 +89,17 @@ export default async function WrappedPage({ params }: PageProps<"/vores-venskab/
           <section className="card space-y-2 bg-sun/40 p-6">
             <h2 className="text-xl font-bold">Til dig</h2>
             <p className="whitespace-pre-line text-lg">{note}</p>
+          </section>
+        )}
+
+        {quotes.length > 0 && (
+          <section className="card space-y-3 p-6">
+            <h2 className="text-xl font-bold">Ord fra vores samtaler i {year}</h2>
+            {quotes.map((q) => (
+              <blockquote key={q.id} className="rounded-xl bg-cream p-4 text-lg">
+                “{q.text}”
+              </blockquote>
+            ))}
           </section>
         )}
 

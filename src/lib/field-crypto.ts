@@ -62,4 +62,5 @@ export const ENCRYPTED_FIELDS = {
   interactions: ["body", "title"],
   archive_conversations: ["messages"],
   year_notes: ["body"],
+  year_quotes: ["text"],
 } as const;

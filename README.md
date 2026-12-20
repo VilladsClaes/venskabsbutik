@@ -64,6 +64,13 @@ krypteret i `archive_conversations` og vises på hver vens side og i
 indsigtslinket. Samme eksport kan uploades igen uden at tælle dobbelt; en nyere
 eksport erstatter samtalen, hvis den har flere beskeder.
 
+På hver vens side kan du hente et overblik, forslag til årsbrevet, gaveidéer,
+faste temaer, perioder, øjeblikke, opfølgning og arkivdækning ud fra samtalerne.
+Forslagene beregnes først, når du trykker, og gemmes kun, når du selv vælger
+dem (fx som personlig hilsen eller valgt citat i `year_quotes`, der også vises i
+indsigten og JSON-eksporten). Arkivsiden har søgning på tværs af alle samtaler,
+dækningsoversigt og en intern huskeliste over venner uden ny ordre.
+
 Opbevar runtime-nøgler og tokens uden for kildekoden, f.eks. i miljøvariabler
 eller et sikkert secret store; læg aldrig eksportfiler med persondata i
 repositoryet.

@@ -8,6 +8,13 @@ import { ARCHIVE_KINDS, INTERACTION_SOURCES, type InteractionSource } from "@/db
 import { requireAdmin } from "@/lib/auth";
 import { saveArchiveSummary } from "@/lib/archive-save";
 import { MAX_MESSAGE_CHARS, parseStoredMessages, type StoredMessage } from "@/lib/archive-parse";
+import {
+  analyzeConversations,
+  genericGiftIdeas,
+  suggestGifts,
+  type FriendInsightsData,
+  type SourcedMessage,
+} from "@/lib/conversation-insights";
 
 const summarySchema = z
   .object({
@@ -65,6 +72,121 @@ export async function importArchive(input: unknown) {
 }
 
 const conversationSourceSchema = z.enum(INTERACTION_SOURCES);
+const idSchema = z.number().int().positive();
+
+/** Henter og dekrypterer alle samtaler med én ven og laver overblik, årsbrevsforslag og gaveforslag. Intet gemmes. */
+export async function loadFriendInsights(customerId: number): Promise<FriendInsightsData> {
+  await requireAdmin();
+  const empty = analyzeConversations([]);
+  if (!idSchema.safeParse(customerId).success) return { ...empty, gifts: [], genericGifts: [] };
+  const rows = await db
+    .select({ source: s.archiveConversations.source, messages: s.archiveConversations.messages })
+    .from(s.archiveConversations)
+    .where(eq(s.archiveConversations.customerId, customerId));
+  const messages: SourcedMessage[] = rows.flatMap((row) =>
+    parseStoredMessages(row.messages).map((m) => ({ ...m, source: row.source })),
+  );
+  const analysis = analyzeConversations(messages);
+  const products = await db
+    .select({
+      id: s.products.id,
+      slug: s.products.slug,
+      name: s.products.name,
+      emoji: s.products.emoji,
+      tagline: s.products.tagline,
+      summary: s.products.summary,
+      description: s.products.description,
+      goodFor: s.products.goodFor,
+    })
+    .from(s.products)
+    .where(eq(s.products.active, true));
+  return {
+    ...analysis,
+    gifts: suggestGifts(analysis.themes, products),
+    genericGifts: genericGiftIdeas(analysis.themes),
+  };
+}
+
+/** Søger i alle gemte samtaler på tværs af venner – kun for admin */
+export async function searchAllConversations(
+  input: string,
+): Promise<
+  | { ok: true; total: number; people: number; matches: { customerId: number; name: string; source: string; at: number; out: boolean; text: string }[] }
+  | { ok: false; error: string }
+> {
+  await requireAdmin();
+  const parsed = z.string().trim().min(2).max(80).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Skriv mindst 2 tegn at søge efter." };
+  const needle = parsed.data.toLocaleLowerCase("da-DK");
+  const rows = await db
+    .select({
+      customerId: s.archiveConversations.customerId,
+      name: s.customers.name,
+      source: s.archiveConversations.source,
+      messages: s.archiveConversations.messages,
+    })
+    .from(s.archiveConversations)
+    .innerJoin(s.customers, eq(s.customers.id, s.archiveConversations.customerId));
+  const people = new Set<number>();
+  let total = 0;
+  const top: { customerId: number; name: string; source: string; at: number; out: boolean; text: string }[] = [];
+  for (const row of rows) {
+    for (const m of parseStoredMessages(row.messages)) {
+      if (!m.text.toLocaleLowerCase("da-DK").includes(needle)) continue;
+      total++;
+      people.add(row.customerId);
+      const hit = {
+        customerId: row.customerId,
+        name: row.name,
+        source: row.source,
+        at: m.at,
+        out: m.out,
+        text: m.text.length > 400 ? `${m.text.slice(0, 399)}…` : m.text,
+      };
+      if (top.length < 100) {
+        top.push(hit);
+        if (top.length === 100) top.sort((a, b) => b.at - a.at);
+      } else if (hit.at > top[top.length - 1].at) {
+        top[top.length - 1] = hit;
+        top.sort((a, b) => b.at - a.at);
+      }
+    }
+  }
+  return { ok: true, total, people: people.size, matches: top };
+}
+
+/** Tilføjer et valgt citat til vennens årsside – vises også i indsigten */
+export async function addYearQuote(customerId: number, year: number, form: FormData) {
+  await requireAdmin();
+  if (!idSchema.safeParse(customerId).success || !Number.isInteger(year) || year < 1970 || year > 2100) return;
+  const parsed = z.string().trim().min(2).max(500).safeParse(String(form.get("text") ?? ""));
+  if (!parsed.success) return;
+  await db.insert(s.yearQuotes).values({ customerId, year, text: parsed.data });
+  revalidatePath("/", "layout");
+}
+
+export async function deleteYearQuote(quoteId: number) {
+  await requireAdmin();
+  if (!idSchema.safeParse(quoteId).success) return;
+  await db.delete(s.yearQuotes).where(eq(s.yearQuotes.id, quoteId));
+  revalidatePath("/", "layout");
+}
+
+/** Føjer en tekst til vennens “Det vi har sammen” – feltet er krypteret og med i indsigten */
+export async function appendTogether(customerId: number, form: FormData) {
+  await requireAdmin();
+  if (!idSchema.safeParse(customerId).success) return;
+  const parsed = z.string().trim().min(2).max(2000).safeParse(String(form.get("text") ?? ""));
+  if (!parsed.success) return;
+  const row = await db.query.customers.findFirst({
+    where: eq(s.customers.id, customerId),
+    columns: { together: true },
+  });
+  if (!row) return;
+  const next = [row.together.trim(), parsed.data].filter(Boolean).join("\n\n").slice(0, 10000);
+  await db.update(s.customers).set({ together: next }).where(eq(s.customers.id, customerId));
+  revalidatePath("/", "layout");
+}
 
 /** Henter og dekrypterer én kildes samtaler med en ven – først når brugeren trykker “Vis samtaler” */
 export async function loadCustomerConversation(customerId: number, source: InteractionSource): Promise<StoredMessage[]> {

@@ -345,6 +345,21 @@ export const yearNotes = sqliteTable(
   (t) => [uniqueIndex("year_notes_customer_year_idx").on(t.customerId, t.year)],
 );
 
+/** Valgte citater fra samtalernes arkiv, som vises på vennens årsside og i indsigten */
+export const yearQuotes = sqliteTable(
+  "year_quotes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    year: integer("year").notNull(),
+    text: encryptedText("year_quotes", "text").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("year_quotes_person_year_idx").on(t.customerId, t.year)],
+);
+
 export const ORDER_STATUSES = [
   "afventer_betaling",
   "betalt",
@@ -734,6 +749,7 @@ export const customersRelations = relations(customers, ({ many }) => ({
   interactionStats: many(interactionStats),
   archiveConversations: many(archiveConversations),
   yearNotes: many(yearNotes),
+  yearQuotes: many(yearQuotes),
 }));
 
 export const interactionStatsRelations = relations(interactionStats, ({ one }) => ({
@@ -746,6 +762,10 @@ export const archiveConversationsRelations = relations(archiveConversations, ({ 
 
 export const yearNotesRelations = relations(yearNotes, ({ one }) => ({
   customer: one(customers, { fields: [yearNotes.customerId], references: [customers.id] }),
+}));
+
+export const yearQuotesRelations = relations(yearQuotes, ({ one }) => ({
+  customer: one(customers, { fields: [yearQuotes.customerId], references: [customers.id] }),
 }));
 
 export const friendPeriodsRelations = relations(friendPeriods, ({ one }) => ({

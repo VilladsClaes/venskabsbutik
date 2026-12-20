@@ -130,6 +130,18 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
         />
       )}
 
+      {c.yearQuotes.length > 0 && (
+        <section className="card space-y-4 p-5">
+          <h2 className="text-2xl font-bold">Citater fra vores samtaler</h2>
+          {c.yearQuotes.map((q) => (
+            <blockquote key={q.id} className="rounded-xl bg-cream p-4">
+              <p className="text-lg">“{q.text}”</p>
+              <footer className="mt-1 text-sm text-ink-soft">{q.year}</footer>
+            </blockquote>
+          ))}
+        </section>
+      )}
+
       {c.interactions.length > 0 && (
         <section className="card space-y-4 p-5">
           <h2 className="text-2xl font-bold">Vores øjeblikke ({c.interactions.length})</h2>
