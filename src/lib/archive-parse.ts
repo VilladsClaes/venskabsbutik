@@ -385,35 +385,135 @@ function parseHeaders(block: string): Map<string, string> {
   return headers;
 }
 
-function decodeQuotedPrintable(value: string): string {
-  const latin1 = value
+/** Deler en mail eller en MIME-del i headers og brødtekst ved den første tomme linje */
+function splitMailPart(raw: string): { headers: Map<string, string>; body: string } {
+  const end = /\r?\n\r?\n/.exec(raw);
+  if (!end) return { headers: parseHeaders(raw), body: "" };
+  return { headers: parseHeaders(raw.slice(0, end.index)), body: raw.slice(end.index + end[0].length) };
+}
+
+/** Content-Type med parametre, fx multipart/alternative; boundary="abc"; charset=utf-8 */
+function parseContentType(value: string | undefined): { type: string; charset: string; boundary: string } {
+  const [type, ...rest] = (value ?? "text/plain").split(";");
+  let charset = "";
+  let boundary = "";
+  for (const part of rest) {
+    const m = /^\s*([\w-]+)\s*=\s*(?:"([^"]*)"|([^;\s]*))/.exec(part);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const val = (m[2] ?? m[3] ?? "").trim();
+    if (key === "charset") charset = val;
+    else if (key === "boundary") boundary = val;
+  }
+  return { type: type.trim().toLowerCase(), charset, boundary };
+}
+
+/** Tolker rå bytes med mailens tegnsæt (utf-8, iso-8859-1, windows-1252 …) */
+function decodeCharset(bytes: Uint8Array, charset: string): string {
+  const label = charset.trim().replace(/^["']|["']$/g, "").toLowerCase() || "utf-8";
+  try {
+    return new TextDecoder(label).decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+}
+
+function binaryToBytes(value: string): Uint8Array {
+  const bytes = new Uint8Array(value.length);
+  for (let i = 0; i < value.length; i++) bytes[i] = value.charCodeAt(i) & 0xff;
+  return bytes;
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const clean = value.replace(/[^A-Za-z0-9+/=]/g, "");
+  if (!clean) return new Uint8Array();
+  try {
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  } catch {
+    return new Uint8Array();
+  }
+}
+
+function decodeQuotedPrintableBytes(value: string): Uint8Array {
+  const binary = value
     .replace(/=\r?\n/g, "")
     .replace(/=([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
-  return fixMojibake(latin1);
+  return binaryToBytes(binary);
+}
+
+/** Gør en MIME-dels brødtekst læsbar ud fra transfer-encoding og tegnsæt */
+function decodeMailBody(body: string, headers: Map<string, string>, charset: string): string {
+  const encoding = (headers.get("content-transfer-encoding") ?? "").toLowerCase();
+  let text = body.replace(/\r\n/g, "\n");
+  if (encoding.includes("base64")) text = decodeCharset(decodeBase64(text), charset);
+  else if (encoding.includes("quoted-printable")) text = decodeCharset(decodeQuotedPrintableBytes(text), charset);
+  // mboxrd gemmer linjer, der starter med "From ", som ">From " – gør dem tilbage til normal tekst
+  return fixMojibake(text.replace(/^>(>*From )/gm, "$1"));
+}
+
+/** Deler en multipart-brødtekst ved dens boundary-linjer */
+function splitMultipart(body: string, boundary: string): string[] {
+  if (!boundary) return [];
+  const delimiter = `--${boundary}`;
+  const parts: string[] = [];
+  let current: string[] | null = null;
+  for (const line of body.split(/\r?\n/)) {
+    const marker = line.replace(/\s+$/, "");
+    if (marker === delimiter || marker === `${delimiter}--`) {
+      if (current) parts.push(current.join("\n"));
+      current = marker === `${delimiter}--` ? null : [];
+    } else if (current) {
+      current.push(line);
+    }
+  }
+  if (current) parts.push(current.join("\n"));
+  return parts;
+}
+
+type MailBody = { plain: string; html: string };
+
+/** Læser kun den læsbare tekst fra en mail eller MIME-del – vedhæftninger og billeder springes over */
+function readMailBody(raw: string, depth = 0): MailBody {
+  if (depth > 8) return { plain: "", html: "" };
+  const { headers, body } = splitMailPart(raw);
+  const contentType = parseContentType(headers.get("content-type"));
+  if (contentType.type.startsWith("multipart/")) {
+    const result: MailBody = { plain: "", html: "" };
+    for (const part of splitMultipart(body, contentType.boundary)) {
+      const inner = readMailBody(part, depth + 1);
+      if (!result.plain.trim() && inner.plain.trim()) result.plain = inner.plain;
+      if (!result.html.trim() && inner.html.trim()) result.html = inner.html;
+    }
+    return result;
+  }
+  if (contentType.type !== "text/plain" && contentType.type !== "text/html") return { plain: "", html: "" };
+  const disposition = (headers.get("content-disposition") ?? "").toLowerCase();
+  if (disposition.startsWith("attachment")) return { plain: "", html: "" };
+  const text = decodeMailBody(body, headers, contentType.charset);
+  return contentType.type === "text/html" ? { plain: "", html: text } : { plain: text, html: "" };
+}
+
+function htmlToText(value: string): string {
+  const visible = value
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|tr|li|h[1-6]|blockquote)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ");
+  return decodeEntities(visible)
+    .replace(/\u00a0/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/[ \t]*\n[ \t]*/g, "\n")
+    .replace(/\n{3,}/g, "\n\n");
 }
 
 /** Henter brødteksten fra en mail – kun tekst, ikke vedhæftninger */
-function mailText(block: string, headers: Map<string, string>): string {
-  const end = block.search(/\r?\n\r?\n/);
-  if (end < 0) return "";
-  let body = block.slice(end).replace(/^\r?\n\r?\n/, "");
-  const encoding = (headers.get("content-transfer-encoding") ?? "").toLowerCase();
-  if (encoding.includes("base64")) return "";
-  if (encoding.includes("quoted-printable")) body = decodeQuotedPrintable(body);
-  if ((headers.get("content-type") ?? "").toLowerCase().includes("text/html")) {
-    body = body
-      .replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/p>/gi, "\n")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&quot;/g, '"')
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&amp;/g, "&") 
-      .replace(/[ \t]+/g, " ");
-  }
-  return cleanText(fixMojibake(body));
+function mailText(block: string): string {
+  const { plain, html } = readMailBody(block);
+  return cleanText(fixMojibake(plain.trim() ? plain : html ? htmlToText(html) : ""));
 }
 
 /** Deler en mbox-fil (fx Google Takeout) i mails og udleder hvem der er "mig" */
@@ -431,7 +531,7 @@ export function parseMbox(text: string, ownerEmails: string[] = []): RawMessage[
       from: parseAddresses(headers.get("from") ?? ""),
       to: [...parseAddresses(headers.get("to") ?? ""), ...parseAddresses(headers.get("cc") ?? "")],
       date: new Date(headers.get("date") ?? ""),
-      text: mailText(block, headers),
+      text: mailText(block),
     };
   });
 

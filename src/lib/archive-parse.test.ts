@@ -210,6 +210,125 @@ test("keeps the mail body and decodes quoted-printable", () => {
   assert.equal(messages[0].text, "Hej med dig,\nvi ses så");
 });
 
+test("prefers the plain text part in multipart/alternative and skips attachments", () => {
+  const mbox = [
+    "From Me <me@example.org> Mon Jan 1 00:00:00 2024",
+    "From: Me <me@example.org>",
+    "To: Ada <ada@example.org>",
+    "Date: Mon, 1 Jan 2024 10:00:00 +0000",
+    'Content-Type: multipart/mixed; boundary="mix-123"',
+    "",
+    "This is a multi-part message in MIME format.",
+    "--mix-123",
+    'Content-Type: multipart/alternative; boundary="alt-456"',
+    "",
+    "--alt-456",
+    "Content-Type: text/plain; charset=utf-8",
+    "Content-Transfer-Encoding: quoted-printable",
+    "",
+    "Hej Ada=2C",
+    "vi ses s=C3=A5",
+    "--alt-456",
+    "Content-Type: text/html; charset=utf-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    "PHA+SGVqIGZvcmtldHQ8L3A+",
+    "--alt-456--",
+    "--mix-123",
+    "Content-Type: application/pdf; name=\"brev.pdf\"",
+    "Content-Transfer-Encoding: base64",
+    "Content-Disposition: attachment; filename=\"brev.pdf\"",
+    "",
+    "JVBERi0xLjQKJcOkw7zDtsOfCg==",
+    "--mix-123--",
+    "",
+  ].join("\n");
+  const messages = parseMbox(mbox);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].text, "Hej Ada,\nvi ses så");
+});
+
+test("decodes a base64 text body with Danish letters and used charset", () => {
+  const base64 = Buffer.from("Hej med dig – vi ses på lørdag", "utf-8").toString("base64");
+  const mbox = [
+    "From Me <me@example.org> Mon Jan 1 00:00:00 2024",
+    "From: Me <me@example.org>",
+    "To: Ada <ada@example.org>",
+    "Date: Mon, 1 Jan 2024 10:00:00 +0000",
+    "Content-Type: text/plain; charset=\"utf-8\"",
+    "Content-Transfer-Encoding: base64",
+    "",
+    base64.slice(0, 16),
+    base64.slice(16),
+    "",
+  ].join("\n");
+  const messages = parseMbox(mbox);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].text, "Hej med dig – vi ses på lørdag");
+});
+
+test("decodes quoted-printable latin1 and falls back to html when there is no plain text", () => {
+  const mbox = [
+    "From Me <me@example.org> Mon Jan 1 00:00:00 2024",
+    "From: Me <me@example.org>",
+    "To: Ada <ada@example.org>",
+    "Date: Mon, 1 Jan 2024 10:00:00 +0000",
+    'Content-Type: multipart/related; boundary="rel-1"',
+    "",
+    "--rel-1",
+    "Content-Type: text/plain; charset=iso-8859-1",
+    "Content-Transfer-Encoding: quoted-printable",
+    "",
+    "K=E6re Ada =E6",
+    "--rel-1",
+    "Content-Type: image/png; name=\"billede.png\"",
+    "Content-Transfer-Encoding: base64",
+    "Content-ID: <img1>",
+    "",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "--rel-1--",
+    "",
+    "From Me <me@example.org> Tue Jan 2 00:00:00 2024",
+    "From: Me <me@example.org>",
+    "To: Ada <ada@example.org>",
+    "Date: Tue, 2 Jan 2024 10:00:00 +0000",
+    "Content-Type: text/html; charset=utf-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from("<p>Hej&nbsp;<b>Ada</b></p><p>Fra &amp; til</p>", "utf-8").toString("base64"),
+    "",
+  ].join("\n");
+  const messages = parseMbox(mbox);
+  assert.equal(messages.length, 2);
+  assert.equal(messages[0].text, "Kære Ada æ");
+  assert.equal(messages[1].text, "Hej Ada\nFra & til");
+});
+
+test("keeps mboxrd escaped From-lines and ignores a text attachment", () => {
+  const mbox = [
+    "From Me <me@example.org> Mon Jan 1 00:00:00 2024",
+    "From: Me <me@example.org>",
+    "To: Ada <ada@example.org>",
+    "Date: Mon, 1 Jan 2024 10:00:00 +0000",
+    "Content-Type: multipart/mixed; boundary=abc",
+    "",
+    "--abc",
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    ">From strand til skov",
+    "--abc",
+    "Content-Type: text/plain; charset=utf-8",
+    "Content-Disposition: attachment; filename=note.txt",
+    "",
+    "Vedhæftet tekst",
+    "--abc--",
+    "",
+  ].join("\r\n");
+  const messages = parseMbox(mbox);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].text, "From strand til skov");
+});
+
 test("reads stored messages back and ignores broken entries", () => {
   assert.deepEqual(parseStoredMessages('[{"at":1,"out":true,"text":"Hej"},{"at":"x"},null]'), [
     { at: 1, out: true, text: "Hej" },
