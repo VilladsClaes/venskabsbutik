@@ -26,7 +26,7 @@ const uploadSchema = z
   .object({
     kind: z.enum(ARCHIVE_KINDS),
     fileName: z.string().trim().min(1).max(200),
-    people: z.array(summarySchema).min(1).max(1000),
+    people: z.array(summarySchema).min(1),
   })
   .strict();
 

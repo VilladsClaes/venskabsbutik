@@ -20,7 +20,6 @@ import {
 
 /** E-mail og Facebook læses i ét stykke; SMS-backups læses i bidder og har ingen grænse */
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
-const MAX_PEOPLE = 1000;
 
 /** Læser SMS- og opkaldsbackups som en strøm, så filer på flere GB ikke skal ligge i hukommelsen */
 async function summarizeXmlFiles(
@@ -54,7 +53,7 @@ async function summarizeXmlFiles(
 function pickPeople(summary: PersonSummary[]): PersonSummary[] {
   const named = summary.filter(hasContactName);
   const unnamed = summary.filter((p) => !hasContactName(p));
-  return [...named, ...unnamed].slice(0, MAX_PEOPLE);
+  return [...named, ...unnamed];
 }
 
 async function detectKind(files: File[]): Promise<ArchiveKind | null> {
@@ -139,11 +138,7 @@ export function ArchiveImport() {
       }
       setKind(detected);
       setPeople(pickPeople(summary));
-      setMessage(
-        summary.length > MAX_PEOPLE
-          ? `Fandt ${summary.length} personer og numre. Alle med navn og de numre med flest beskeder – ${MAX_PEOPLE} i alt – bliver gemt.`
-          : "",
-      );
+      setMessage("");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Filerne kunne ikke læses.");
     } finally {
