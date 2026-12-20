@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { db as appDb } from "@/db";
 import * as s from "@/db/schema";
 import type { ArchiveKind, PersonSummary } from "./archive-parse";
@@ -19,8 +19,12 @@ const nameKey = (v: string) => v.trim().replace(/\s+/g, " ").toLocaleLowerCase("
  * Lægger arkivets tal ind i interaktions-arkivet med få kald til databasen (databasen ligger på nettet, så
  * hundredvis af små kald efter hinanden tager for lang tid). Samme år overskrives kun, hvis tallet er højere.
  * Kan køres igen uden skade: nye venner fra en afbrudt import genkendes på nummer eller navn.
+ * Sendes samme import i flere bidder, gives `importId` med fra første bid, så filen kun står én gang i listen.
  */
-export async function saveArchiveSummary(db: Db, input: { kind: ArchiveKind; fileName: string; people: PersonSummary[] }) {
+export async function saveArchiveSummary(
+  db: Db,
+  input: { kind: ArchiveKind; fileName: string; people: PersonSummary[]; importId?: number },
+) {
   const { kind, fileName, people } = input;
   const source = ARCHIVE_SOURCE[kind];
 
@@ -92,12 +96,31 @@ export async function saveArchiveSummary(db: Db, input: { kind: ArchiveKind; fil
     }
   }
 
-  // Alle tal og selve importen gemmes samlet i ét kald – enten det hele eller intet
-  await db.batch([
-    db.insert(s.archiveImports).values({ kind, fileName: fileName.slice(0, 200), personCount: targets.length, messageCount }),
-    ...updates,
-    ...(inserts.length ? [db.insert(s.interactionStats).values(inserts)] : []),
-  ]);
+  const stats = [...updates, ...(inserts.length ? [db.insert(s.interactionStats).values(inserts)] : [])];
+  let importId = input.importId;
 
-  return { created: toCreate.length, matched, skipped, messageCount, personCount: targets.length };
+  // Alle tal for bidtet gemmes samlet i ét kald – enten det hele eller intet
+  if (importId === undefined) {
+    const [createdImport] = await db.batch([
+      db
+        .insert(s.archiveImports)
+        .values({ kind, fileName: fileName.slice(0, 200), personCount: targets.length, messageCount })
+        .returning({ id: s.archiveImports.id }),
+      ...stats,
+    ]);
+    importId = createdImport[0].id;
+  } else {
+    await db.batch([
+      db
+        .update(s.archiveImports)
+        .set({
+          personCount: sql`${s.archiveImports.personCount} + ${targets.length}`,
+          messageCount: sql`${s.archiveImports.messageCount} + ${messageCount}`,
+        })
+        .where(eq(s.archiveImports.id, importId)),
+      ...stats,
+    ]);
+  }
+
+  return { created: toCreate.length, matched, skipped, messageCount, personCount: targets.length, importId };
 }

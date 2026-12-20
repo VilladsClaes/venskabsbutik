@@ -27,6 +27,7 @@ const uploadSchema = z
     kind: z.enum(ARCHIVE_KINDS),
     fileName: z.string().trim().min(1).max(200),
     people: z.array(summarySchema).min(1),
+    importId: z.number().int().positive().optional(),
   })
   .strict();
 

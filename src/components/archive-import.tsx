@@ -21,6 +21,29 @@ import {
 /** E-mail og Facebook læses i ét stykke; SMS-backups læses i bidder og har ingen grænse */
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 
+/** Vercel tillader højst ca. 4 MB pr. forespørgsel – gem derfor i bidder, der er godt under grænsen */
+const MAX_BATCH_BYTES = 1.5 * 1024 * 1024;
+
+/** Deler personerne i bidder ud fra hvor mange bytes de fylder, når de sendes til serveren */
+function makeBatches(people: PersonSummary[]): PersonSummary[][] {
+  const encoder = new TextEncoder();
+  const batches: PersonSummary[][] = [];
+  let current: PersonSummary[] = [];
+  let bytes = 0;
+  for (const person of people) {
+    const size = encoder.encode(JSON.stringify(person)).length;
+    if (current.length && bytes + size > MAX_BATCH_BYTES) {
+      batches.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(person);
+    bytes += size;
+  }
+  if (current.length) batches.push(current);
+  return batches;
+}
+
 /** Læser SMS- og opkaldsbackups som en strøm, så filer på flere GB ikke skal ligge i hukommelsen */
 async function summarizeXmlFiles(
   files: File[],
@@ -79,6 +102,7 @@ export function ArchiveImport() {
   const [people, setPeople] = useState<PersonSummary[] | null>(null);
   const [message, setMessage] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
+  const [saved, setSaved] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
 
   function reset() {
@@ -148,27 +172,54 @@ export function ArchiveImport() {
 
   function save() {
     if (!kind || !people) return;
+    const batches = makeBatches(people);
+    const totalPeople = people.length;
     startTransition(async () => {
+      const sum = { created: 0, matched: 0, skipped: 0, messageCount: 0, personCount: 0 };
+      let done = 0;
+      let importId: number | undefined;
+      setSaved(0);
       try {
-        const result = await importArchive({
-          kind,
-          fileName: fileNames.join(", ").slice(0, 200),
-          people,
-        });
-        if (!result.ok) {
-          setMessage(result.error);
-          return;
+        for (const batch of batches) {
+          const result = await importArchive({
+            kind,
+            fileName: fileNames.join(", ").slice(0, 200),
+            people: batch,
+            ...(importId === undefined ? {} : { importId }),
+          });
+          if (!result.ok) {
+            setMessage(
+              done > 0
+                ? `${done} af ${totalPeople} personer blev gemt, før det stoppede. ${result.error} Prøv igen – de gemte personer bliver ikke talt dobbelt.`
+                : result.error,
+            );
+            return;
+          }
+          importId = result.importId;
+          sum.created += result.created;
+          sum.matched += result.matched;
+          sum.skipped += result.skipped;
+          sum.messageCount += result.messageCount;
+          sum.personCount += result.personCount;
+          done += batch.length;
+          setSaved(done);
         }
         setMessage(
-          `${result.messageCount} beskeder fra ${result.personCount} personer blev gemt. ` +
-            `${result.created} nye venner blev oprettet, ${result.matched} fandtes i forvejen.` +
-            (result.skipped ? ` ${result.skipped} numre uden navn passede ikke på nogen ven og blev sprunget over.` : ""),
+          `${sum.messageCount} beskeder fra ${sum.personCount} personer blev gemt. ` +
+            `${sum.created} nye venner blev oprettet, ${sum.matched} fandtes i forvejen.` +
+            (sum.skipped ? ` ${sum.skipped} numre uden navn passede ikke på nogen ven og blev sprunget over.` : ""),
         );
         setPeople(null);
         setKind(null);
         setFileNames([]);
       } catch {
-        setMessage("Importen mislykkedes. Kontrollér arkivet, og prøv igen.");
+        setMessage(
+          done > 0
+            ? `${done} af ${totalPeople} personer blev gemt, før det stoppede. Prøv igen – de gemte personer bliver ikke talt dobbelt.`
+            : "Importen mislykkedes. Kontrollér arkivet, og prøv igen.",
+        );
+      } finally {
+        setSaved(null);
       }
     });
   }
@@ -229,7 +280,11 @@ export function ArchiveImport() {
           </ol>
           {people.length > 20 && <p className="text-sm text-ink-soft">… og {people.length - 20} flere.</p>}
           <button type="button" className="btn btn-sun" disabled={pending} onClick={save}>
-            {pending ? "Gemmer …" : `Gem ${people.length} personer i arkivet`}
+            {pending
+              ? saved
+                ? `Gemmer … ${saved} af ${people.length} personer`
+                : "Gemmer …"
+              : `Gem ${people.length} personer i arkivet`}
           </button>
           {message && (
             <p role="status" className="font-semibold">
