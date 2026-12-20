@@ -297,6 +297,28 @@ export const interactionStats = sqliteTable(
   (t) => [uniqueIndex("interaction_stats_person_idx").on(t.customerId, t.source, t.handle)],
 );
 
+/**
+ * Samtalerne bag tallene: beskederne med én person fra ét arkiv (SMS, e-mail eller Facebook).
+ * Én række pr. person og kilde. En nyere eksport med flere beskeder erstatter rækken.
+ * Teksten ligger krypteret som resten af arkivet.
+ */
+export const archiveConversations = sqliteTable(
+  "archive_conversations",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    source: text("source", { enum: INTERACTION_SOURCES }).notNull(),
+    handle: text("handle").notNull(),
+    messageCount: integer("message_count").notNull().default(0),
+    /** JSON: [{ at: tidspunkt i ms, out: skrevet af Villads, text: beskeden }] */
+    messages: encryptedText("archive_conversations", "messages").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("archive_conversations_person_idx").on(t.customerId, t.source, t.handle)],
+);
+
 /** "Årets gang" – Villads' fælles brev for et år, som alle årets venner får med i deres venskab-wrapped */
 export const yearLetters = sqliteTable("year_letters", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -710,11 +732,16 @@ export const customersRelations = relations(customers, ({ many }) => ({
   periods: many(friendPeriods),
   interactions: many(interactions),
   interactionStats: many(interactionStats),
+  archiveConversations: many(archiveConversations),
   yearNotes: many(yearNotes),
 }));
 
 export const interactionStatsRelations = relations(interactionStats, ({ one }) => ({
   customer: one(customers, { fields: [interactionStats.customerId], references: [customers.id] }),
+}));
+
+export const archiveConversationsRelations = relations(archiveConversations, ({ one }) => ({
+  customer: one(customers, { fields: [archiveConversations.customerId], references: [customers.id] }),
 }));
 
 export const yearNotesRelations = relations(yearNotes, ({ one }) => ({

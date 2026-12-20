@@ -3,11 +3,17 @@ import type { InteractionSource } from "@/db/schema";
 import type { ImportContact } from "./contact-import";
 
 /**
- * Læser arkiver i browseren og laver en kort oversigt pr. person.
- * Selve beskederne forlader aldrig computeren – kun antal, datoer og kontaktoplysninger gemmes.
+ * Læser arkiver i browseren og laver en kort oversigt pr. person – plus selve beskedteksterne,
+ * som gemmes krypteret i databasen (archive_conversations).
  */
 
 export type ArchiveKind = "sms" | "calls" | "email" | "facebook";
+
+/** Én besked, som den gemmes i samtalen med en person */
+export type StoredMessage = { at: number; out: boolean; text: string };
+
+/** Beskeder gemmes højst med så mange tegn – resten klippes væk */
+export const MAX_MESSAGE_CHARS = 4000;
 
 export type RawMessage = {
   /** Modpartens navn, hvis arkivet kender det */
@@ -18,6 +24,8 @@ export type RawMessage = {
   handle: string;
   at: Date;
   outbound: boolean;
+  /** Beskedteksten, hvis arkivet har den (opkald har ingen) */
+  text?: string;
 };
 
 export type PersonSummary = {
@@ -31,7 +39,41 @@ export type PersonSummary = {
   firstAt: string;
   lastAt: string;
   years: Record<string, number>;
+  /** Beskederne i tidsorden – tom for opkald */
+  messages: StoredMessage[];
 };
+
+/** Facebook skriver nogle gange danske tegn dobbelt-kodet (fx "gÃ¸re"). Ret det tilbage. */
+function fixMojibake(value: string): string {
+  if (!value || !/[ÃÂ][\u0080-\u00bf]|â€/.test(value)) return value;
+  for (const ch of value) if (ch.charCodeAt(0) > 0xff) return value;
+  try {
+    const bytes = Uint8Array.from(value, (ch) => ch.charCodeAt(0) & 0xff);
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return value;
+  }
+}
+
+const cleanText = (value: string) => value.replace(/\r\n/g, "\n").trim().slice(0, MAX_MESSAGE_CHARS);
+
+/** Læser de gemte beskeder (JSON-teksten fra archive_conversations.messages) */
+export function parseStoredMessages(json: string): StoredMessage[] {
+  if (!json) return [];
+  try {
+    const data: unknown = JSON.parse(json);
+    if (!Array.isArray(data)) return [];
+    return data.flatMap((entry) => {
+      if (!entry || typeof entry !== "object") return [];
+      const { at, out, text } = entry as { at?: unknown; out?: unknown; text?: unknown };
+      return typeof at === "number" && typeof out === "boolean" && typeof text === "string"
+        ? [{ at, out, text }]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
 
 export const ARCHIVE_SOURCE: Record<ArchiveKind, InteractionSource> = {
   sms: "sms",
@@ -77,6 +119,7 @@ export function createSummarizer() {
           firstAt: "",
           lastAt: "",
           years: {},
+          messages: [],
           first: t,
           last: t,
         };
@@ -88,6 +131,7 @@ export function createSummarizer() {
       if (!p.name && m.name) p.name = m.name;
       if (!p.email && m.email) p.email = m.email;
       if (!p.phone && m.phone) p.phone = m.phone;
+      p.messages.push({ at: t, out: m.outbound, text: cleanText(m.text ?? "") });
       p.first = Math.min(p.first, t);
       p.last = Math.max(p.last, t);
       const year = String(m.at.getFullYear());
@@ -100,6 +144,7 @@ export function createSummarizer() {
           name: p.name || p.email || p.phone || p.handle,
           firstAt: isoDate(new Date(first)),
           lastAt: isoDate(new Date(last)),
+          messages: [...p.messages].sort((a, b) => a.at - b.at),
         }))
         .sort((a, b) => b.messageCount - a.messageCount);
     },
@@ -157,6 +202,7 @@ function smsMessage(attrs: Record<string, string>): RawMessage | null {
     at,
     // <sms> bruger type="2" for sendt, <mms> bruger msg_box="2"
     outbound: attrs.type === "2" || attrs.msg_box === "2",
+    text: attrs.body ?? "",
   };
 }
 
@@ -339,6 +385,37 @@ function parseHeaders(block: string): Map<string, string> {
   return headers;
 }
 
+function decodeQuotedPrintable(value: string): string {
+  const latin1 = value
+    .replace(/=\r?\n/g, "")
+    .replace(/=([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  return fixMojibake(latin1);
+}
+
+/** Henter brødteksten fra en mail – kun tekst, ikke vedhæftninger */
+function mailText(block: string, headers: Map<string, string>): string {
+  const end = block.search(/\r?\n\r?\n/);
+  if (end < 0) return "";
+  let body = block.slice(end).replace(/^\r?\n\r?\n/, "");
+  const encoding = (headers.get("content-transfer-encoding") ?? "").toLowerCase();
+  if (encoding.includes("base64")) return "";
+  if (encoding.includes("quoted-printable")) body = decodeQuotedPrintable(body);
+  if ((headers.get("content-type") ?? "").toLowerCase().includes("text/html")) {
+    body = body
+      .replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/p>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&quot;/g, '"')
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&") 
+      .replace(/[ \t]+/g, " ");
+  }
+  return cleanText(fixMojibake(body));
+}
+
 /** Deler en mbox-fil (fx Google Takeout) i mails og udleder hvem der er "mig" */
 export function parseMbox(text: string, ownerEmails: string[] = []): RawMessage[] {
   const starts: number[] = [];
@@ -354,6 +431,7 @@ export function parseMbox(text: string, ownerEmails: string[] = []): RawMessage[
       from: parseAddresses(headers.get("from") ?? ""),
       to: [...parseAddresses(headers.get("to") ?? ""), ...parseAddresses(headers.get("cc") ?? "")],
       date: new Date(headers.get("date") ?? ""),
+      text: mailText(block, headers),
     };
   });
 
@@ -378,6 +456,7 @@ export function parseMbox(text: string, ownerEmails: string[] = []): RawMessage[
         handle: person.email,
         at: mail.date,
         outbound,
+        text: mail.text,
       });
     }
   }
@@ -417,7 +496,7 @@ export function parseFacebookFriends(text: string): ImportContact[] {
 
 type FacebookThread = {
   participants?: { name?: string }[];
-  messages?: { sender_name?: string; timestamp_ms?: number }[];
+  messages?: { sender_name?: string; timestamp_ms?: number; content?: string }[];
   title?: string;
 };
 
@@ -452,6 +531,7 @@ export function parseFacebookThreads(texts: string[]): RawMessage[] {
           handle: other.toLocaleLowerCase("da-DK"),
           at,
           outbound: sender === owner,
+          text: typeof message.content === "string" ? fixMojibake(message.content) : "",
         });
       }
     }

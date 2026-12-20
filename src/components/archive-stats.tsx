@@ -21,7 +21,7 @@ const sum = (years: Record<string, number>) => Object.values(years).reduce((n, v
 export function ArchiveStats({
   stats,
   name,
-  note = "Fra de arkiver, du har uploadet. Kun antal og datoer – ikke indholdet.",
+  note = "Fra de arkiver, du har uploadet – antal og datoer pr. år.",
   headingClass = "text-xl",
 }: {
   stats: ArchiveStat[];

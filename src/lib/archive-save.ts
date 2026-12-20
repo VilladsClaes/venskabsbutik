@@ -24,10 +24,30 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
+/** Deler store rækker i små skrive-kald: både antal rækker og samlet tekststørrelse skal være lille */
+function chunkByBytes<T>(items: T[], maxCount: number, bytesOf: (item: T) => number, maxBytes: number): T[][] {
+  const out: T[][] = [];
+  let current: T[] = [];
+  let bytes = 0;
+  for (const item of items) {
+    const size = bytesOf(item);
+    if (current.length && (current.length >= maxCount || bytes + size > maxBytes)) {
+      out.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(item);
+    bytes += size;
+  }
+  if (current.length) out.push(current);
+  return out;
+}
+
 /**
- * Lægger arkivets tal ind i interaktions-arkivet med få kald til databasen (databasen ligger på nettet, så
- * hundredvis af små kald efter hinanden tager for lang tid). Samme år overskrives kun, hvis tallet er højere.
- * Kan køres igen uden skade: nye venner fra en afbrudt import genkendes på nummer eller navn.
+ * Lægger arkivets tal og samtaler ind i interaktions-arkivet med få kald til databasen (databasen ligger på
+ * nettet, så hundredvis af små kald efter hinanden tager for lang tid). Samme år overskrives kun, hvis tallet er
+ * højere. Kan køres igen uden skade: nye venner fra en afbrudt import genkendes på nummer eller navn, og en
+ * samtale skrives kun igen, hvis eksporten har flere beskeder end den, der allerede ligger.
  * Sendes samme import i flere bidder, gives `importId` med fra første bid, så filen kun står én gang i listen.
  */
 export async function saveArchiveSummary(
@@ -112,6 +132,62 @@ export async function saveArchiveSummary(
   for (const part of chunk(updates, DB_CHUNK)) {
     const [first, ...rest] = part;
     await db.batch([updateStat(first), ...rest.map(updateStat)]);
+  }
+
+  // Beskederne bag tallene gemmes som én krypteret samtale pr. person og kilde. Opkald har ingen tekst.
+  if (kind !== "calls") {
+    const knownConversations = await db
+      .select({
+        customerId: s.archiveConversations.customerId,
+        handle: s.archiveConversations.handle,
+        messageCount: s.archiveConversations.messageCount,
+      })
+      .from(s.archiveConversations)
+      .where(eq(s.archiveConversations.source, source));
+    const conversationCount = new Map(
+      knownConversations.map((c) => [statKey(c.customerId, c.handle), c.messageCount]),
+    );
+    const conversations: { customerId: number; handle: string; messageCount: number; json: string }[] = [];
+    for (const { person, customerId } of targets) {
+      const messages = person.messages ?? [];
+      if (!messages.length) continue;
+      const handle = person.handle.toLowerCase();
+      const existing = conversationCount.get(statKey(customerId, handle));
+      // En nyere eksport indeholder også de gamle beskeder, så den erstatter rækken. Ellers rører vi den ikke.
+      if (existing !== undefined && existing >= messages.length) continue;
+      conversations.push({ customerId, handle, messageCount: messages.length, json: JSON.stringify(messages) });
+    }
+    const conversationParts = chunkByBytes(
+      conversations,
+      DB_CHUNK,
+      (c) => c.json.length * 1.4,
+      1_000_000,
+    );
+    for (const part of conversationParts) {
+      await db
+        .insert(s.archiveConversations)
+        .values(
+          part.map((c) => ({
+            customerId: c.customerId,
+            source,
+            handle: c.handle,
+            messageCount: c.messageCount,
+            messages: c.json,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [
+            s.archiveConversations.customerId,
+            s.archiveConversations.source,
+            s.archiveConversations.handle,
+          ],
+          set: {
+            messageCount: sql`excluded.message_count`,
+            messages: sql`excluded.messages`,
+            updatedAt: sql`(unixepoch())`,
+          },
+        });
+    }
   }
 
   let importId = input.importId;

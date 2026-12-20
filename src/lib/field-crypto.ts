@@ -60,5 +60,6 @@ export function decryptField(stored: string, context: string): string {
 export const ENCRYPTED_FIELDS = {
   customers: ["about_them", "together", "notes", "how_we_met"],
   interactions: ["body", "title"],
+  archive_conversations: ["messages"],
   year_notes: ["body"],
 } as const;

@@ -16,7 +16,7 @@ men det håndterer rigtige penge og personlige oplysninger om rigtige mennesker,
 |---|---|
 | Next.js (App Router, server actions) i én kodebase til butik, admin og API | Én ting at vedligeholde og udgive |
 | Vercel til hosting, Turso (libSQL) til database; lokalt en SQLite-fil `data/venskab.db` | Gratis på hobbyniveau, samme kode lokalt og i drift |
-| Drizzle ORM med SQL-migrationer i `drizzle/` (0000–0011) | Typesikkert skema, migrationer kan køres mod Turso |
+| Drizzle ORM med SQL-migrationer i `drizzle/` (0000–0013) | Typesikkert skema, migrationer kan køres mod Turso |
 | Tailwind 4 og egne CSS-animationer (sol, skyer, regnbue, konfetti), ingen UI-bibliotek | Let og med egen personlighed |
 | Beløb i øre som heltal; prisen fungerer også som varenummer (5,4 = lussing) | Ingen afrundingsfejl; bevarer en joke fra den gamle side |
 | Serveren genberegner priser; ordrer gemmer et øjebliksbillede af pris og svar | Klienten kan ikke snyde, og gamle ordrer ændres ikke af nye priser |
@@ -29,6 +29,7 @@ men det håndterer rigtige penge og personlige oplysninger om rigtige mennesker,
 | Admin: én adgangskode + valgfri TOTP-2FA, lås efter 5 forsøg pr. IP / 25 i alt (tabel `login_attempts`), session 12 timer | Venne-arkivet rummer følsomme data |
 | "Husk denne computer": signeret cookie i et år; "Glem alle computere" tæller en generation op i `settings` | Ejeren ville ikke logge ind hele tiden; med 2FA gælder kun computere godkendt med 2FA |
 | Venne-arkivets tekstfelter krypteres med AES-256-GCM (`encryptedText`, `ARCHIVE_ENCRYPTION_KEY`); produktion nægter at gemme uden nøgle | Turso skal kun se `enc:v1:…`. Mistes nøglen, er teksterne væk |
+| Interaktions-arkivets samtaler (`archive_conversations.messages`, én række pr. person og kilde) gemmes krypteret og vises på vennens side i admin og i indsigtslinket | Beskederne kan bruges til personlige breve og gaver; kun tekster op til 4.000 tegn gemmes, og filerne forlader først computeren, når brugeren trykker gem |
 | Kalender: Google via OAuth; privat Outlook via publiceret ICS-link + mødeindkaldelser pr. mail (Microsoft Graph kun for arbejdskonti) | Private Microsoft-konti kan ikke registrere apps |
 | Offentlig kalender viser kun ledig/optaget | Villads' egne aftaler er private |
 | Events: "tilmeld først, betal når vi er nok" med minimum og frist; automatisk gennemførelse/aflysning; Vercel Cron kl. 7 (`/api/cron/events`, `CRON_SECRET`) | Ingen skal betale for noget, der ikke bliver til noget |

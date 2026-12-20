@@ -1,5 +1,6 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { db, schema as s } from "@/db";
+import { parseStoredMessages } from "./archive-parse";
 
 /**
  * Alt butikken har gemt om én person – det de har ret til at se og tage med sig (GDPR art. 15 og 20).
@@ -16,6 +17,10 @@ export async function getInsight(token: string) {
       interactionStats: {
         orderBy: asc(s.interactionStats.firstAt),
         columns: { source: true, handle: true, firstAt: true, lastAt: true, years: true },
+      },
+      archiveConversations: {
+        orderBy: asc(s.archiveConversations.id),
+        columns: { source: true, handle: true, messageCount: true, messages: true },
       },
       orders: {
         orderBy: desc(s.orders.createdAt),
@@ -51,7 +56,7 @@ export function insightExport(c: Insight) {
     eksporteret: new Date().toISOString(),
     dataansvarlig: "Villads Claes · Venskabsbutikken",
     forklaring:
-      "Alle oplysninger Venskabsbutikken har om dig. Perioder er angivet i Villads' alder. Datoer for øjeblikke kan være upræcise (år eller måned). Beskeder og opkald er kun antal pr. år, talt ud fra Villads' telefon-backups – selve indholdet er ikke gemt.",
+      "Alle oplysninger Venskabsbutikken har om dig. Perioder er angivet i Villads' alder. Datoer for øjeblikke kan være upræcise (år eller måned). Beskeder og opkald er antal pr. år talt ud fra Villads' arkiver. Selve samtalerne står under samtaler – de ligger krypteret i databasen.",
     person: {
       navn: c.name,
       email: c.email,
@@ -75,6 +80,16 @@ export function insightExport(c: Insight) {
       foerste: st.firstAt,
       seneste: st.lastAt,
       antalPrAar: st.years,
+    })),
+    samtaler: c.archiveConversations.map((conv) => ({
+      kilde: conv.source,
+      nummerEllerAdresse: conv.handle,
+      antalBeskeder: conv.messageCount,
+      beskeder: parseStoredMessages(conv.messages).map((m) => ({
+        tidspunkt: new Date(m.at).toISOString(),
+        fra: m.out ? "Villads" : c.name,
+        tekst: m.text,
+      })),
     })),
     aaretsGangHilsner: c.yearNotes.map((n) => ({ aar: n.year, tekst: n.body })),
     ordrer: c.orders,

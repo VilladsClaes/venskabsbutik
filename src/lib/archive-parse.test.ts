@@ -12,6 +12,7 @@ import {
   parseFacebookThreads,
   parseMbox,
   parseSmsXml,
+  parseStoredMessages,
   summarizeMessages,
 } from "./archive-parse";
 
@@ -163,6 +164,58 @@ test("reads the Danish call CSV and counts only answered calls", () => {
   assert.equal(summary[0].sentCount, 1);
   assert.deepEqual(summary[0].years, { "2026": 2 });
   assert.equal(summary[0].firstAt, "2026-05-03");
+});
+
+test("keeps the SMS text with each message, sorted by time", () => {
+  const xml = `<sms address="+4512345678" contact_name="Ada" date="1233446400000" type="2" body="Hej &amp; godnat"/>
+    <sms address="+4512345678" contact_name="Ada" date="1230768000000" type="1" body="Hej"/>`;
+  const summary = summarizeMessages(parseSmsXml(xml));
+  assert.deepEqual(summary[0].messages, [
+    { at: 1230768000000, out: false, text: "Hej" },
+    { at: 1233446400000, out: true, text: "Hej & godnat" },
+  ]);
+});
+
+test("reads Facebook message text and repairs double-encoded Danish letters", () => {
+  const thread = JSON.stringify({
+    participants: [{ name: "Villads" }, { name: "Ada" }],
+    title: "Ada",
+    messages: [
+      { sender_name: "Villads", timestamp_ms: 1704067200000, content: "Kan du g\u00c3\u00b8re mig en tjeneste?" },
+      { sender_name: "Ada", timestamp_ms: 1704153600000 },
+    ],
+  });
+  const summary = summarizeMessages(parseFacebookThreads([thread]));
+  assert.deepEqual(summary[0].messages, [
+    { at: 1704067200000, out: true, text: "Kan du gøre mig en tjeneste?" },
+    { at: 1704153600000, out: false, text: "" },
+  ]);
+});
+
+test("keeps the mail body and decodes quoted-printable", () => {
+  const mbox = [
+    "From me@example.org Mon Jan 1 00:00:00 2024",
+    "From: Me <me@example.org>",
+    "To: Ada <ada@example.org>",
+    "Date: Mon, 1 Jan 2024 10:00:00 +0000",
+    "Content-Type: text/plain; charset=utf-8",
+    "Content-Transfer-Encoding: quoted-printable",
+    "",
+    "Hej med dig=2C",
+    "vi ses s=C3=A5",
+    "",
+  ].join("\n");
+  const messages = parseMbox(mbox);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].text, "Hej med dig,\nvi ses så");
+});
+
+test("reads stored messages back and ignores broken entries", () => {
+  assert.deepEqual(parseStoredMessages('[{"at":1,"out":true,"text":"Hej"},{"at":"x"},null]'), [
+    { at: 1, out: true, text: "Hej" },
+  ]);
+  assert.deepEqual(parseStoredMessages("ikke json"), []);
+  assert.deepEqual(parseStoredMessages(""), []);
 });
 
 test("tells real contact names from bare numbers", () => {

@@ -153,6 +153,8 @@ export function ArchiveImport() {
               : parseFacebookThreads(texts);
         summary = summarizeMessages(messages);
       }
+      // Opkald har ingen tekst – kun tal og datoer
+      if (detected === "calls") summary = summary.map((p) => ({ ...p, messages: [] }));
       if (!summary.length) {
         setMessage(
           detected === "facebook"
@@ -208,7 +210,8 @@ export function ArchiveImport() {
       setMessage(
         `${sum.messageCount} beskeder fra ${sum.personCount} personer blev gemt. ` +
           `${sum.created} nye venner blev oprettet, ${sum.matched} fandtes i forvejen.` +
-          (sum.skipped ? ` ${sum.skipped} numre uden navn passede ikke på nogen ven og blev sprunget over.` : ""),
+          (sum.skipped ? ` ${sum.skipped} numre uden navn passede ikke på nogen ven og blev sprunget over.` : "") +
+          (kind === "calls" ? "" : " Beskederne ligger krypteret på hver vens side."),
       );
       setPeople(null);
       setKind(null);
@@ -260,8 +263,9 @@ export function ArchiveImport() {
       <p className="text-sm">
         SMS og opkald: XML-filerne (sms-… og calls-…) fra “SMS Backup &amp; Restore”. Opkald tæller kun, når I
         faktisk talte sammen. E-mail: .mbox fra Google Takeout eller din mailklient. Facebook:
-        message_1.json-filerne fra “Dine oplysninger på Facebook”. Filerne læses i browseren; kun antal beskeder, datoer
-        og kontaktoplysninger sendes videre. Store SMS-backups (flere GB) kan tage et par minutter.
+        message_1.json-filerne fra “Dine oplysninger på Facebook”. Filerne læses i browseren, og beskedteksterne
+        gemmes krypteret i databasen, så du kan læse dem på hver vens side. Kontaktoplysninger og antal pr. år gemmes
+        som før. Store SMS-backups (flere GB) kan tage et par minutter.
       </p>
 
       {progress !== null && (

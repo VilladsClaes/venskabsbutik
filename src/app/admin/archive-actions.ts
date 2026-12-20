@@ -6,6 +6,7 @@ import { db, schema as s } from "@/db";
 import { ARCHIVE_KINDS } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { saveArchiveSummary } from "@/lib/archive-save";
+import { MAX_MESSAGE_CHARS } from "@/lib/archive-parse";
 
 const summarySchema = z
   .object({
@@ -19,6 +20,18 @@ const summarySchema = z
     firstAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     lastAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     years: z.record(z.string().regex(/^\d{4}$/), z.number().int().min(0).max(10_000_000)),
+    messages: z
+      .array(
+        z
+          .object({
+            at: z.number().int().min(0).max(9_999_999_999_999),
+            out: z.boolean(),
+            text: z.string().max(MAX_MESSAGE_CHARS),
+          })
+          .strict(),
+      )
+      .max(100_000)
+      .default([]),
   })
   .strict();
 
@@ -53,6 +66,7 @@ export async function importArchive(input: unknown) {
 /** Sletter alle tal fra arkiverne – menneskene og deres noter bliver stående */
 export async function clearArchiveStats() {
   await requireAdmin();
+  await db.delete(s.archiveConversations);
   await db.delete(s.interactionStats);
   await db.delete(s.archiveImports);
   revalidatePath("/admin/kunder/arkiv");

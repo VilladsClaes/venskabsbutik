@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { after } from "next/server";
+import { ArchiveConversations } from "@/components/archive-conversations";
 import { ArchiveStats } from "@/components/archive-stats";
+import { parseStoredMessages } from "@/lib/archive-parse";
 import { LifeTimeline } from "@/components/life-timeline";
 import { PrintButton } from "@/components/print-button";
 import { db, schema as s } from "@/db";
@@ -41,6 +43,12 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
   const ourYears = [...new Set(c.interactions.map((i) => yearOf(i.date)))]
     .filter((y) => letters.some((l) => l.year === y))
     .sort((a, b) => b - a);
+  const conversations = c.archiveConversations.map((conv) => ({
+    source: conv.source,
+    handle: conv.handle,
+    messageCount: conv.messageCount,
+    messages: parseStoredMessages(conv.messages),
+  }));
   const contact = settings.contactEmail ?? "villadsclaes@gmail.com";
   const nowAge = villadsAge();
   const rel = c.relation ? RELATION_INFO[c.relation] : RELATION_INFO.andet;
@@ -114,7 +122,16 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
           stats={c.interactionStats}
           name={c.name}
           headingClass="text-2xl"
-          note="Talt ud fra mine telefon-backups. Jeg har kun gemt antal og datoer – ikke hvad vi skrev eller sagde."
+          note="Talt ud fra mine arkiver – antal og datoer pr. år."
+        />
+      )}
+
+      {conversations.length > 0 && (
+        <ArchiveConversations
+          name={c.name}
+          conversations={conversations}
+          headingClass="text-2xl"
+          intro="Det, jeg har gemt af beskedtekster fra vores arkiver. De ligger krypteret i databasen."
         />
       )}
 

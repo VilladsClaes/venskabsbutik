@@ -28,7 +28,9 @@ import {
   yearAtAge,
 } from "@/lib/life-archive";
 import { SITE_URL } from "@/lib/site";
+import { ArchiveConversations } from "@/components/archive-conversations";
 import { ArchiveStats } from "@/components/archive-stats";
+import { parseStoredMessages } from "@/lib/archive-parse";
 
 export default async function CustomerDetail({ params }: PageProps<"/admin/kunder/[id]">) {
   const { id } = await params;
@@ -39,9 +41,16 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
       periods: { orderBy: asc(s.friendPeriods.fromAge) },
       interactions: { orderBy: desc(s.interactions.date) },
       interactionStats: true,
+      archiveConversations: true,
     },
   });
   if (!c) notFound();
+  const conversations = c.archiveConversations.map((conv) => ({
+    source: conv.source,
+    handle: conv.handle,
+    messageCount: conv.messageCount,
+    messages: parseStoredMessages(conv.messages),
+  }));
   const orders = c.orders.map((o) => ({ ...o, customer: { name: c.name } }));
   const nowAge = villadsAge();
   const rel = c.relation ? RELATION_INFO[c.relation] : RELATION_INFO.andet;
@@ -240,6 +249,13 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
 
         <div className="space-y-6">
           {c.interactionStats.length > 0 && <ArchiveStats stats={c.interactionStats} name={c.name} />}
+          {conversations.length > 0 && (
+            <ArchiveConversations
+              name={c.name}
+              conversations={conversations}
+              intro="Beskedteksterne fra arkiverne ligger krypteret i databasen. Vælg en kilde, søg – eller vis samtalen."
+            />
+          )}
           <section className="card space-y-4 p-5">
             <h2 className="text-xl font-bold">Øjeblikke ({c.interactions.length})</h2>
             <form action={addInteraction.bind(null, c.id)} className="space-y-3 rounded-xl bg-cream p-3">

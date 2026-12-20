@@ -57,9 +57,12 @@ Facebook-eksporten `friends.json` kan uploades og læses i browseren.
 #### Interaktions-arkiv
 
 Under **Admin → Interaktioner** (`/admin/kunder/arkiv`) kan SMS-, mail- og
-Facebook-arkiver uploades. Filerne læses i browseren; kun antal beskeder pr. år,
-første og seneste dato samt kontaktoplysninger gemmes (`interaction_stats`,
-`archive_imports`). Samme eksport kan uploades igen uden at tælle dobbelt.
+Facebook-arkiver uploades. Filerne læses i browseren. Antal beskeder pr. år,
+første og seneste dato samt kontaktoplysninger gemmes i `interaction_stats` og
+`archive_imports`. Beskedteksterne (højst 4.000 tegn pr. besked) gemmes
+krypteret i `archive_conversations` og vises på hver vens side og i
+indsigtslinket. Samme eksport kan uploades igen uden at tælle dobbelt; en nyere
+eksport erstatter samtalen, hvis den har flere beskeder.
 
 Opbevar runtime-nøgler og tokens uden for kildekoden, f.eks. i miljøvariabler
 eller et sikkert secret store; læg aldrig eksportfiler med persondata i
@@ -221,8 +224,8 @@ Venne-arkivet rummer personlige oplysninger om rigtige mennesker, så admin og d
   godkendelsesapp (1Password, Google Authenticator …), og læg hemmeligheden i `.env.local` og i Vercel. Login beder
   derefter om den 6-cifrede kode, og hver kode kan kun bruges én gang. Sessioner fra før 2FA blev slået til, holder op med at virke.
   Fjernes variablen igen, er 2FA slået fra.
-- **Kryptering:** `customers.about_them`, `together`, `notes`, `how_we_met`, `interactions.title`, `body` og
-  `year_notes.body` krypteres med AES-256-GCM, før de gemmes, og dekrypteres, når de læses (kolonnetypen
+- **Kryptering:** `customers.about_them`, `together`, `notes`, `how_we_met`, `interactions.title`, `body`,
+  `archive_conversations.messages` og `year_notes.body` krypteres med AES-256-GCM, før de gemmes, og dekrypteres, når de læses (kolonnetypen
   `encryptedText` i `src/db/schema.ts`, helperne ligger i `src/lib/field-crypto.ts`). Turso ser kun `enc:v1:…`.
   Lav en nøgle med:
   ```bash
