@@ -15,6 +15,15 @@ const phoneKey = (v: string) => {
 };
 const nameKey = (v: string) => v.trim().replace(/\s+/g, " ").toLocaleLowerCase("da-DK");
 
+/** SQLite og Turso tager ikke tusindvis af rækker i ét kald – databasen skrives derfor i små bidder */
+const DB_CHUNK = 200;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
 /**
  * Lægger arkivets tal ind i interaktions-arkivet med få kald til databasen (databasen ligger på nettet, så
  * hundredvis af små kald efter hinanden tager for lang tid). Samme år overskrives kun, hvis tallet er højere.
@@ -58,11 +67,11 @@ export async function saveArchiveSummary(
   }
   const matched = targets.length;
 
-  if (toCreate.length) {
+  for (const part of chunk(toCreate, DB_CHUNK)) {
     const inserted = await db
       .insert(s.customers)
       .values(
-        toCreate.map((p) => ({
+        part.map((p) => ({
           name: p.name,
           email: p.email || null,
           phone: p.phone || null,
@@ -71,14 +80,15 @@ export async function saveArchiveSummary(
         })),
       )
       .returning({ id: s.customers.id });
-    inserted.forEach((row, i) => targets.push({ person: toCreate[i], customerId: row.id }));
+    inserted.forEach((row, i) => targets.push({ person: part[i], customerId: row.id }));
   }
 
   const statKey = (customerId: number, handle: string) => `${customerId}|${handle.toLowerCase()}`;
   const statByKey = new Map(known.map((stat) => [statKey(stat.customerId, stat.handle), stat]));
 
   let messageCount = 0;
-  const updates = [];
+  type StatUpdate = { id: number; years: Record<string, number>; firstAt: string; lastAt: string };
+  const updates: StatUpdate[] = [];
   const inserts: (typeof s.interactionStats.$inferInsert)[] = [];
   for (const { person, customerId } of targets) {
     messageCount += Object.values(person.years).reduce((n, v) => n + v, 0);
@@ -88,38 +98,37 @@ export async function saveArchiveSummary(
     const firstAt = current && current.firstAt < person.firstAt ? current.firstAt : person.firstAt;
     const lastAt = current && current.lastAt > person.lastAt ? current.lastAt : person.lastAt;
     if (current) {
-      updates.push(
-        db.update(s.interactionStats).set({ years, firstAt, lastAt }).where(eq(s.interactionStats.id, current.id)),
-      );
+      updates.push({ id: current.id, years, firstAt, lastAt });
     } else {
       inserts.push({ customerId, source, handle: person.handle.toLowerCase(), firstAt, lastAt, years });
     }
   }
 
-  const stats = [...updates, ...(inserts.length ? [db.insert(s.interactionStats).values(inserts)] : [])];
-  let importId = input.importId;
+  for (const part of chunk(inserts, DB_CHUNK)) {
+    await db.insert(s.interactionStats).values(part);
+  }
+  const updateStat = (u: StatUpdate) =>
+    db.update(s.interactionStats).set({ years: u.years, firstAt: u.firstAt, lastAt: u.lastAt }).where(eq(s.interactionStats.id, u.id));
+  for (const part of chunk(updates, DB_CHUNK)) {
+    const [first, ...rest] = part;
+    await db.batch([updateStat(first), ...rest.map(updateStat)]);
+  }
 
-  // Alle tal for bidtet gemmes samlet i ét kald – enten det hele eller intet
+  let importId = input.importId;
   if (importId === undefined) {
-    const [createdImport] = await db.batch([
-      db
-        .insert(s.archiveImports)
-        .values({ kind, fileName: fileName.slice(0, 200), personCount: targets.length, messageCount })
-        .returning({ id: s.archiveImports.id }),
-      ...stats,
-    ]);
-    importId = createdImport[0].id;
+    const [createdImport] = await db
+      .insert(s.archiveImports)
+      .values({ kind, fileName: fileName.slice(0, 200), personCount: targets.length, messageCount })
+      .returning({ id: s.archiveImports.id });
+    importId = createdImport.id;
   } else {
-    await db.batch([
-      db
-        .update(s.archiveImports)
-        .set({
-          personCount: sql`${s.archiveImports.personCount} + ${targets.length}`,
-          messageCount: sql`${s.archiveImports.messageCount} + ${messageCount}`,
-        })
-        .where(eq(s.archiveImports.id, importId)),
-      ...stats,
-    ]);
+    await db
+      .update(s.archiveImports)
+      .set({
+        personCount: sql`${s.archiveImports.personCount} + ${targets.length}`,
+        messageCount: sql`${s.archiveImports.messageCount} + ${messageCount}`,
+      })
+      .where(eq(s.archiveImports.id, importId));
   }
 
   return { created: toCreate.length, matched, skipped, messageCount, personCount: targets.length, importId };

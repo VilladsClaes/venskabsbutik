@@ -21,10 +21,11 @@ import {
 /** E-mail og Facebook læses i ét stykke; SMS-backups læses i bidder og har ingen grænse */
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 
-/** Vercel tillader højst ca. 4 MB pr. forespørgsel – gem derfor i bidder, der er godt under grænsen */
+/** Vercel tillader højst ca. 4 MB pr. forespørgsel, og databasen kan ikke skrive for mange rækker i ét kald */
 const MAX_BATCH_BYTES = 1.5 * 1024 * 1024;
+const MAX_BATCH_PEOPLE = 500;
 
-/** Deler personerne i bidder ud fra hvor mange bytes de fylder, når de sendes til serveren */
+/** Deler personerne i bidder, så både forespørgslen og databaseskrivningen bliver lille nok */
 function makeBatches(people: PersonSummary[]): PersonSummary[][] {
   const encoder = new TextEncoder();
   const batches: PersonSummary[][] = [];
@@ -32,7 +33,7 @@ function makeBatches(people: PersonSummary[]): PersonSummary[][] {
   let bytes = 0;
   for (const person of people) {
     const size = encoder.encode(JSON.stringify(person)).length;
-    if (current.length && bytes + size > MAX_BATCH_BYTES) {
+    if (current.length && (current.length >= MAX_BATCH_PEOPLE || bytes + size > MAX_BATCH_BYTES)) {
       batches.push(current);
       current = [];
       bytes = 0;
