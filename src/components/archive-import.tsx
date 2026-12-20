@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { importArchive } from "@/app/admin/archive-actions";
 import {
   ARCHIVE_LABEL,
@@ -104,7 +104,7 @@ export function ArchiveImport() {
   const [message, setMessage] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [saved, setSaved] = useState<number | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [saving, setSaving] = useState(false);
 
   function reset() {
     setPeople(null);
@@ -171,63 +171,63 @@ export function ArchiveImport() {
     }
   }
 
-  function save() {
-    if (!kind || !people) return;
+  async function save() {
+    if (!kind || !people || saving) return;
     const batches = makeBatches(people);
     const totalPeople = people.length;
-    startTransition(async () => {
-      const sum = { created: 0, matched: 0, skipped: 0, messageCount: 0, personCount: 0 };
-      let done = 0;
-      let importId: number | undefined;
-      setSaved(0);
-      try {
-        for (const batch of batches) {
-          const result = await importArchive({
-            kind,
-            fileName: fileNames.join(", ").slice(0, 200),
-            people: batch,
-            ...(importId === undefined ? {} : { importId }),
-          });
-          if (!result.ok) {
-            setMessage(
-              done > 0
-                ? `${done} af ${totalPeople} personer blev gemt, før det stoppede. ${result.error} Prøv igen – de gemte personer bliver ikke talt dobbelt.`
-                : result.error,
-            );
-            return;
-          }
-          importId = result.importId;
-          sum.created += result.created;
-          sum.matched += result.matched;
-          sum.skipped += result.skipped;
-          sum.messageCount += result.messageCount;
-          sum.personCount += result.personCount;
-          done += batch.length;
-          setSaved(done);
+    const sum = { created: 0, matched: 0, skipped: 0, messageCount: 0, personCount: 0 };
+    let done = 0;
+    let importId: number | undefined;
+    setSaving(true);
+    setSaved(0);
+    try {
+      for (const batch of batches) {
+        const result = await importArchive({
+          kind,
+          fileName: fileNames.join(", ").slice(0, 200),
+          people: batch,
+          ...(importId === undefined ? {} : { importId }),
+        });
+        if (!result.ok) {
+          setMessage(
+            done > 0
+              ? `${done} af ${totalPeople} personer blev gemt, før det stoppede. ${result.error} Prøv igen – de gemte personer bliver ikke talt dobbelt.`
+              : result.error,
+          );
+          return;
         }
-        setMessage(
-          `${sum.messageCount} beskeder fra ${sum.personCount} personer blev gemt. ` +
-            `${sum.created} nye venner blev oprettet, ${sum.matched} fandtes i forvejen.` +
-            (sum.skipped ? ` ${sum.skipped} numre uden navn passede ikke på nogen ven og blev sprunget over.` : ""),
-        );
-        setPeople(null);
-        setKind(null);
-        setFileNames([]);
-      } catch {
-        setMessage(
-          done > 0
-            ? `${done} af ${totalPeople} personer blev gemt, før det stoppede. Prøv igen – de gemte personer bliver ikke talt dobbelt.`
-            : "Importen mislykkedes. Kontrollér arkivet, og prøv igen.",
-        );
-      } finally {
-        setSaved(null);
+        importId = result.importId;
+        sum.created += result.created;
+        sum.matched += result.matched;
+        sum.skipped += result.skipped;
+        sum.messageCount += result.messageCount;
+        sum.personCount += result.personCount;
+        done += batch.length;
+        setSaved(done);
       }
-    });
+      setMessage(
+        `${sum.messageCount} beskeder fra ${sum.personCount} personer blev gemt. ` +
+          `${sum.created} nye venner blev oprettet, ${sum.matched} fandtes i forvejen.` +
+          (sum.skipped ? ` ${sum.skipped} numre uden navn passede ikke på nogen ven og blev sprunget over.` : ""),
+      );
+      setPeople(null);
+      setKind(null);
+      setFileNames([]);
+    } catch {
+      setMessage(
+        done > 0
+          ? `${done} af ${totalPeople} personer blev gemt, før det stoppede. Prøv igen – de gemte personer bliver ikke talt dobbelt.`
+          : "Importen mislykkedes. Kontrollér arkivet, og prøv igen.",
+      );
+    } finally {
+      setSaved(null);
+      setSaving(false);
+    }
   }
 
   const total = people?.reduce((n, p) => n + p.messageCount, 0) ?? 0;
   const unnamed = people?.filter((p) => !hasContactName(p)).length ?? 0;
-  const busy = pending || progress !== null;
+  const busy = saving || progress !== null;
 
   return (
     <div className="space-y-4">
@@ -296,8 +296,8 @@ export function ArchiveImport() {
             ))}
           </ol>
           {people.length > 20 && <p className="text-sm text-ink-soft">… og {people.length - 20} flere.</p>}
-          <button type="button" className="btn btn-sun" disabled={pending} onClick={save}>
-            {pending
+          <button type="button" className="btn btn-sun" disabled={saving} onClick={() => void save()}>
+            {saving
               ? saved
                 ? `Gemmer … ${saved} af ${people.length} personer`
                 : "Gemmer …"
