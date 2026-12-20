@@ -226,20 +226,36 @@ export function ArchiveImport() {
 
   const total = people?.reduce((n, p) => n + p.messageCount, 0) ?? 0;
   const unnamed = people?.filter((p) => !hasContactName(p)).length ?? 0;
+  const busy = pending || progress !== null;
 
   return (
     <div className="space-y-4">
-      <label htmlFor="archive-files" className="block font-semibold">
-        Vælg arkivfiler
+      <label
+        htmlFor="archive-files"
+        className={`flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-[3px] border-dashed border-ink/40 bg-cream/70 px-5 py-6 text-center transition hover:border-ink hover:bg-white focus-within:border-ink focus-within:ring-4 focus-within:ring-sun ${
+          busy ? "pointer-events-none opacity-55" : ""
+        }`}
+      >
+        <span className="btn btn-sun pointer-events-none">
+          📂 {fileNames.length ? "Vælg andre filer" : "Vælg arkivfiler"}
+        </span>
+        <span className="max-w-full break-words text-sm text-ink-soft">
+          {fileNames.length === 1
+            ? fileNames[0]
+            : fileNames.length > 1
+              ? `${fileNames.length} filer valgt – første er ${fileNames[0]}`
+              : "Klik her og vælg XML-, CSV-, MBOX- eller JSON-filer"}
+        </span>
+        <input
+          id="archive-files"
+          type="file"
+          multiple
+          accept=".xml,.csv,.mbox,.json"
+          disabled={busy}
+          className="sr-only"
+          onChange={(event) => void load(event.target.files)}
+        />
       </label>
-      <input
-        id="archive-files"
-        type="file"
-        multiple
-        accept=".xml,.csv,.mbox,.json"
-        disabled={pending || progress !== null}
-        onChange={(event) => void load(event.target.files)}
-      />
       <p className="text-sm">
         SMS og opkald: XML-filerne (sms-… og calls-…) fra “SMS Backup &amp; Restore”. Opkald tæller kun, når I
         faktisk talte sammen. E-mail: .mbox fra Google Takeout eller din mailklient. Facebook:
