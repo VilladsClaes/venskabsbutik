@@ -32,12 +32,22 @@ export function ArchiveConversations({
   intro?: string;
   headingClass?: string;
 }) {
-  const sorted = useMemo(() => [...conversations].sort((a, b) => b.messageCount - a.messageCount), [conversations]);
-  const [source, setSource] = useState(sorted[0]?.source ?? "");
+  // En ven kan have flere numre eller adresser i samme kilde – de vises som én samtale pr. kilde
+  const grouped = useMemo(() => {
+    const map = new Map<InteractionSource, { source: InteractionSource; messageCount: number; messages: StoredMessage[] }>();
+    for (const c of conversations) {
+      const g = map.get(c.source) ?? { source: c.source, messageCount: 0, messages: [] };
+      g.messageCount += c.messageCount;
+      g.messages.push(...c.messages);
+      map.set(c.source, g);
+    }
+    return [...map.values()].sort((a, b) => b.messageCount - a.messageCount);
+  }, [conversations]);
+  const [source, setSource] = useState(grouped[0]?.source ?? "");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState(false);
-  const current = sorted.find((c) => c.source === source) ?? sorted[0];
+  const current = grouped.find((c) => c.source === source) ?? grouped[0];
   const all = useMemo(() => [...(current?.messages ?? [])].sort((a, b) => b.at - a.at), [current]);
   const q = query.trim().toLowerCase();
   const filtered = q ? all.filter((m) => m.text.toLowerCase().includes(q)) : all;
@@ -58,7 +68,7 @@ export function ArchiveConversations({
     URL.revokeObjectURL(url);
   }
 
-  const total = sorted.reduce((n, c) => n + c.messageCount, 0);
+  const total = grouped.reduce((n, c) => n + c.messageCount, 0);
 
   return (
     <section className="card space-y-4 p-5">
@@ -74,9 +84,9 @@ export function ArchiveConversations({
         )}
       </div>
 
-      {sorted.length > 1 && (
+      {grouped.length > 1 && (
         <div className="flex flex-wrap gap-2">
-          {sorted.map((c) => (
+          {grouped.map((c) => (
             <button
               key={c.source}
               type="button"
