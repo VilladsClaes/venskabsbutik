@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { importContacts, previewContacts } from "@/app/admin/contact-import-actions";
 import { parseContactLines, type ImportContact } from "@/lib/contact-import";
 import { ContactCsvInput } from "./contact-csv";
@@ -18,6 +18,11 @@ export function ContactImport({
   const [selected, setSelected] = useState<number[]>([]);
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
+  const previewRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (preview) previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [preview]);
 
   function clearPreview() {
     setMessage("");
@@ -72,18 +77,9 @@ export function ContactImport({
   return (
     <div className="space-y-4">
       <ContactSources google={google} disabled={pending} onReview={reviewContacts} onChange={clearPreview} />
-      <hr />
-      <ContactCsvInput disabled={pending} onReview={reviewContacts} onChange={clearPreview} />
-      <hr />
-      <h2 className="font-bold">Eller indsæt en klargjort liste</h2>
-      <label className="block font-semibold" htmlFor="contacts">Kontakter (én linje pr. person)</label>
-      <p className="text-sm">Adskil navn, e-mail og telefon med tabulator. E-mail og telefon kan være tomme. Maks. 200 linjer.</p>
-      <textarea id="contacts" className="input min-h-48 w-full" value={text} disabled={pending}
-        onChange={(event) => { setText(event.target.value); setPreview(null); setSelected([]); setMessage(""); }} />
-      <button type="button" className="btn btn-sun" disabled={pending} onClick={review}>Gennemgå kontakter</button>
       {message && <p role="status">{message}</p>}
       {preview && (
-        <div className="space-y-4">
+        <div ref={previewRef} className="scroll-mt-4 space-y-4">
           <p>Vælg de personer, der skal oprettes. Mulige dubletter kan ikke vælges; kontrollér dem manuelt.</p>
           <ul className="space-y-2">
             {preview.map(({ contact, existing, batch }, index) => {
@@ -107,6 +103,15 @@ export function ContactImport({
           </button>
         </div>
       )}
+      <hr />
+      <ContactCsvInput disabled={pending} onReview={reviewContacts} onChange={clearPreview} />
+      <hr />
+      <h2 className="font-bold">Eller indsæt en klargjort liste</h2>
+      <label className="block font-semibold" htmlFor="contacts">Kontakter (én linje pr. person)</label>
+      <p className="text-sm">Adskil navn, e-mail og telefon med tabulator. E-mail og telefon kan være tomme. Maks. 200 linjer.</p>
+      <textarea id="contacts" className="input min-h-48 w-full" value={text} disabled={pending}
+        onChange={(event) => { setText(event.target.value); setPreview(null); setSelected([]); setMessage(""); }} />
+      <button type="button" className="btn btn-sun" disabled={pending} onClick={review}>Gennemgå kontakter</button>
     </div>
   );
 }
