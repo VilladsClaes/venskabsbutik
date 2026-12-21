@@ -67,6 +67,14 @@ export async function importArchive(input: unknown) {
     return { ok: true as const, ...result };
   } catch (e) {
     console.error("Arkiv-import fejlede", e);
+    const reason = e instanceof Error ? e.message : "";
+    if (reason.includes("ARCHIVE_ENCRYPTION_KEY")) {
+      return {
+        ok: false as const,
+        error:
+          "Beskedteksterne kunne ikke gemmes, fordi ARCHIVE_ENCRYPTION_KEY mangler eller er ugyldig. Ret nøglen i Vercel, og prøv igen.",
+      };
+    }
     return { ok: false as const, error: "Importen mislykkedes. Kontrollér arkivet, og prøv igen." };
   }
 }
