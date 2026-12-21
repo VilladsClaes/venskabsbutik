@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db, schema as s } from "@/db";
 import { requireAdmin } from "@/lib/auth";
-import { contactsSchema, duplicateReasons, normalizeContact, type ImportContact } from "@/lib/contact-import";
+import { contactsSchema, findContactDuplicates, normalizeContact, type ImportContact } from "@/lib/contact-import";
 import { fetchContactsFromGoogle, removeContactConnection } from "@/lib/contacts";
 
 async function existingContacts() {
@@ -14,10 +14,12 @@ export async function previewContacts(input: ImportContact[]) {
   await requireAdmin();
   const contacts = contactsSchema.parse(input).map(normalizeContact);
   const existing = await existingContacts();
+  const existingReasons = findContactDuplicates(contacts, existing);
+  const batchReasons = findContactDuplicates(contacts, contacts, true);
   return contacts.map((contact, i) => ({
     contact,
-    existing: duplicateReasons(contact, existing),
-    batch: duplicateReasons(contact, contacts.filter((_, j) => i !== j)),
+    existing: existingReasons[i],
+    batch: batchReasons[i],
   }));
 }
 
@@ -42,11 +44,11 @@ export async function importContacts(input: ImportContact[]) {
   const contacts = contactsSchema.parse(input).map(normalizeContact);
   const result = await db.transaction(async (tx) => {
     const existing = await tx.select({ name: s.customers.name, email: s.customers.email, phone: s.customers.phone }).from(s.customers);
-    for (const contact of contacts) {
-      if (duplicateReasons(contact, existing).length) {
-        return { ok: false as const, error: "Mulig dublet fundet. Gennemgå listen igen; ingen kontakter blev oprettet." };
-      }
-      existing.push(contact);
+    const hasDuplicate =
+      findContactDuplicates(contacts, existing).some((reasons) => reasons.length > 0) ||
+      findContactDuplicates(contacts, contacts, true).some((reasons) => reasons.length > 0);
+    if (hasDuplicate) {
+      return { ok: false as const, error: "Mulig dublet fundet. Gennemgå listen igen; ingen kontakter blev oprettet." };
     }
     await tx.insert(s.customers).values(contacts.map((contact) => ({
       name: contact.name,

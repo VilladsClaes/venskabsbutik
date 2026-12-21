@@ -30,16 +30,44 @@ function keys(contact: ExistingContact) {
   };
 }
 
+/**
+ * Finder mulige dubletter for hver kontakt ved at indeksere listen én gang.
+ * Med sameList=true ignoreres kontakten sig selv (når listen og de andre er samme liste).
+ */
+export function findContactDuplicates(
+  contacts: ExistingContact[],
+  others: ExistingContact[],
+  sameList = false,
+): string[][] {
+  const byName = new Map<string, number[]>();
+  const byEmail = new Map<string, number[]>();
+  const byPhone = new Map<string, number[]>();
+  const add = (map: Map<string, number[]>, key: string, index: number) => {
+    if (!key) return;
+    const list = map.get(key);
+    if (list) list.push(index);
+    else map.set(key, [index]);
+  };
+  others.forEach((other, index) => {
+    const k = keys(other);
+    add(byName, k.name, index);
+    add(byEmail, k.email, index);
+    add(byPhone, k.phone, index);
+  });
+  return contacts.map((contact, self) => {
+    const k = keys(contact);
+    const matches = (map: Map<string, number[]>, key: string) =>
+      !!key && (map.get(key) ?? []).some((index) => !sameList || index !== self);
+    const reasons: string[] = [];
+    if (matches(byName, k.name)) reasons.push("navn");
+    if (matches(byEmail, k.email)) reasons.push("e-mail");
+    if (matches(byPhone, k.phone)) reasons.push("telefon");
+    return reasons;
+  });
+}
+
 export function duplicateReasons(contact: ExistingContact, others: ExistingContact[]): string[] {
-  const candidate = keys(contact);
-  const reasons = new Set<string>();
-  for (const other of others) {
-    const existing = keys(other);
-    if (candidate.name && candidate.name === existing.name) reasons.add("navn");
-    if (candidate.email && candidate.email === existing.email) reasons.add("e-mail");
-    if (candidate.phone && candidate.phone === existing.phone) reasons.add("telefon");
-  }
-  return [...reasons];
+  return findContactDuplicates([contact], others)[0];
 }
 
 export function parseContactLines(text: string): ImportContact[] {
