@@ -79,11 +79,48 @@ type Person = {
 
 type Page<T> = T & { nextPageToken?: string };
 
+type GoogleErrorBody = {
+  error?: {
+    message?: string;
+    details?: { links?: { url?: string }[] }[];
+  };
+};
+
+/** Laver Googles fejlsvar om til en besked, der kan forstås og bruges. */
+function googleErrorMessage(status: number, body: string): string {
+  let message = "";
+  let helpUrl: string | undefined;
+  try {
+    const parsed = JSON.parse(body) as GoogleErrorBody;
+    message = parsed.error?.message ?? "";
+    helpUrl = parsed.error?.details
+      ?.flatMap((detail) => detail.links ?? [])
+      .map((link) => link.url)
+      .find(Boolean);
+  } catch {
+    // Ikke JSON – vi falder tilbage til den rå tekst nedenfor
+  }
+  helpUrl ??= body.match(/https:\/\/console\.(?:developers|cloud)\.google\.com\/[^\s"']+/)?.[0];
+
+  if (status === 403 && /has not been used in project|is disabled|SERVICE_DISABLED/i.test(body)) {
+    const project = message.match(/project (\d+)/)?.[1];
+    const url =
+      helpUrl ??
+      (project ? `https://console.cloud.google.com/apis/api/people.googleapis.com/overview?project=${project}` : undefined);
+    return url
+      ? `Google Contacts (People API) er slået fra i dit Google Cloud-projekt. Åbn ${url}, tryk “Aktivér”, og prøv igen om et par minutter.`
+      : "Google Contacts (People API) er slået fra i dit Google Cloud-projekt. Slå People API til i Google Cloud Console under “APIs & Services”, og prøv igen om et par minutter.";
+  }
+  if (status === 401) return "Google-adgangen er udløbet. Tilslut Google igen, og prøv igen.";
+  if (status === 403) return "Google nægtede adgang til kontakterne. Tilslut Google igen, og giv adgang til kontakterne.";
+  return `Google svarede med fejlen ${status}. Prøv igen om lidt.${message ? ` (${message.slice(0, 120)})` : ""}`;
+}
+
 async function getPage<T>(url: string, token: string): Promise<Page<T>> {
   const res = await fetch(url, { cache: "no-store", headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`Google svarede ${res.status}: ${text.slice(0, 200)}`);
+    throw new Error(googleErrorMessage(res.status, text));
   }
   return (await res.json()) as Page<T>;
 }

@@ -5,6 +5,24 @@ import { disconnectGoogleContacts, fetchGoogleContactsAction } from "@/app/admin
 import { MAX_CONTACTS, type ImportContact } from "@/lib/contact-import";
 import { parseFacebookFriends } from "@/lib/archive-parse";
 
+/** Viser links i en besked som klikbare links. */
+function WithLinks({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  return (
+    <>
+      {parts.map((part, i) =>
+        /^https?:\/\//.test(part) ? (
+          <a key={i} href={part} target="_blank" rel="noreferrer" className="break-all underline">
+            {part}
+          </a>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
 export function ContactSources({
   google,
   disabled,
@@ -79,7 +97,11 @@ export function ContactSources({
               Tilsluttet som <b>{google.email}</b>. Vi henter både dine gemte kontakter og de personer, Google selv har
               gemt fra din mailkorrespondance. Du vælger selv, hvem der bliver oprettet bagefter.
             </p>
-            {google.lastError && <p className="text-sm font-bold text-coral">{google.lastError}</p>}
+            {google.lastError && (
+              <p className="text-sm font-bold text-coral">
+                <WithLinks text={google.lastError} />
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn btn-sun !py-1.5 text-sm" disabled={disabled || pending} onClick={fetchGoogle}>
                 {pending ? "Henter …" : "Hent venneliste"}
@@ -130,7 +152,11 @@ export function ContactSources({
         />
       </section>
 
-      {message && <p role="status" className="lg:col-span-2">{message}</p>}
+      {message && (
+        <p role="status" className="lg:col-span-2">
+          <WithLinks text={message} />
+        </p>
+      )}
     </div>
   );
 }
