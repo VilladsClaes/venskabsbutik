@@ -1,5 +1,5 @@
 import { decodeJwt } from "jose";
-import { MAX_CONTACTS, normalizeContact, type ImportContact } from "../contact-import";
+import { MAX_CONTACTS, sanitizeContact, type ImportContact } from "../contact-import";
 import { SITE_URL } from "../site";
 
 // Google har ingen "venneliste" i Gmail. Vi bruger Google Contacts (People API) og
@@ -129,12 +129,12 @@ function toContact(person: Person): ImportContact | null {
   const name = person.names?.[0];
   const full = name?.displayName || [name?.givenName, name?.familyName].filter(Boolean).join(" ");
   if (!full) return null;
-  const contact = normalizeContact({
+  const contact = sanitizeContact({
     name: full,
-    email: (person.emailAddresses?.[0]?.value ?? "").trim().toLowerCase(),
-    phone: (person.phoneNumbers?.[0]?.value ?? "").trim(),
+    email: person.emailAddresses?.[0]?.value ?? "",
+    phone: person.phoneNumbers?.[0]?.value ?? "",
   });
-  if (/[<>]/.test(contact.name)) return null;
+  if (!contact || /[<>]/.test(contact.name)) return null;
   return contact;
 }
 

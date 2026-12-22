@@ -21,6 +21,16 @@ export function normalizeContact(contact: ImportContact): ImportContact {
   };
 }
 
+/** Renser en kontakt fra en ekstern kilde, så den altid kan gemmes. */
+export function sanitizeContact(contact: ImportContact): ImportContact | null {
+  const name = contact.name.trim().replace(/\s+/g, " ").slice(0, 120);
+  if (!name) return null;
+  const email = contact.email.trim().toLowerCase();
+  const phone = contact.phone.trim();
+  const validEmail = email.length <= 254 && contactSchema.shape.email.safeParse(email).success ? email : "";
+  return { name, email: validEmail, phone: phone.length <= 40 ? phone : "" };
+}
+
 function keys(contact: ExistingContact) {
   const phone = contact.phone?.replace(/[\s().-]/g, "") ?? "";
   return {
