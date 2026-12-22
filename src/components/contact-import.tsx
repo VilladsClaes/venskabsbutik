@@ -53,6 +53,11 @@ export function ContactImport({
     reviewContacts(contacts);
   }
 
+  const selectable = preview
+    ? preview.flatMap(({ existing, batch }, index) => (existing.length > 0 || batch.length > 0 ? [] : [index]))
+    : [];
+  const allSelected = selectable.length > 0 && selectable.every((index) => selected.includes(index));
+
   function submit() {
     if (!preview || !selected.length) return;
     startTransition(async () => {
@@ -80,7 +85,13 @@ export function ContactImport({
       {message && <p role="status">{message}</p>}
       {preview && (
         <div ref={previewRef} className="scroll-mt-4 space-y-4">
-          <p>Vælg de personer, der skal oprettes. Mulige dubletter kan ikke vælges; kontrollér dem manuelt.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="flex-1">Vælg de personer, der skal oprettes. Mulige dubletter kan ikke vælges; kontrollér dem manuelt.</p>
+            <button type="button" className="btn btn-sun" disabled={pending || !selectable.length}
+              onClick={() => setSelected(allSelected ? [] : selectable)}>
+              {allSelected ? "Fravælg alle" : "Vælg alle"}
+            </button>
+          </div>
           <ul className="space-y-2">
             {preview.map(({ contact, existing, batch }, index) => {
               const blocked = existing.length > 0 || batch.length > 0;
