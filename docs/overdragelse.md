@@ -34,7 +34,7 @@ men det håndterer rigtige penge og personlige oplysninger om rigtige mennesker,
 | Kalender: Google via OAuth; privat Outlook via publiceret ICS-link + mødeindkaldelser pr. mail (Microsoft Graph kun for arbejdskonti) | Private Microsoft-konti kan ikke registrere apps |
 | Offentlig kalender viser kun ledig/optaget | Villads' egne aftaler er private |
 | Events: "tilmeld først, betal når vi er nok" med minimum og frist; automatisk gennemførelse/aflysning; Vercel Cron kl. 7 (`/api/cron/events`, `CRON_SECRET`) | Ingen skal betale for noget, der ikke bliver til noget |
-| Venskabsabonnement: pris falder fra 79 kr. til −5 kr. over 10 år; mail på venskabsdagen | Satire over abonnementer; betaling sker som fast overførsel uden for siden |
+| Venskabsabonnement: man vælger type (nær ven, gammel skolekammerat, fest-ven, familie) og hvor længe man har kendt Villads; prisen falder fra 79 kr. til −5 kr. over 10 trin, og hvert trin ned kræver et minde, som Villads godkender i Livets væv. Vennen har sin egen side (`/vores-venskab/<token>`) med køb, fælles minder og formularen til at skrive mindet | Satire over abonnementer; betaling sker som fast overførsel uden for siden. Minder fra vennen ligger i `interactions` med `source='venskab'` og `approved=0`, indtil de godkendes |
 | Dansk overalt i brugerfladen og i commits | Siden og ejeren er danske |
 | Arbejdsgang: gren → pull request → fletning af sig selv; lokalt = GitHub | Ejerens regel for alle repositories |
 

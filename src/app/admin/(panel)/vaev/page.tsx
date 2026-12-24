@@ -1,9 +1,20 @@
 import Link from "next/link";
+import { desc, eq } from "drizzle-orm";
+import { approveProof, rejectProof } from "@/app/admin/actions";
 import { AdminTitle } from "@/components/admin-ui";
 import { LifeTimeline } from "@/components/life-timeline";
-import { db } from "@/db";
+import { db, schema as s } from "@/db";
 import { RELATION_KINDS, type RelationKind } from "@/db/schema";
-import { activeSpan, intensityByYear, LIFESPAN, RELATION_INFO, villadsAge, yearAtAge } from "@/lib/life-archive";
+import {
+  activeSpan,
+  formatFuzzyDate,
+  intensityByYear,
+  INTERACTION_INFO,
+  LIFESPAN,
+  RELATION_INFO,
+  villadsAge,
+  yearAtAge,
+} from "@/lib/life-archive";
 
 export const metadata = { title: "Livets væv" };
 
@@ -11,6 +22,20 @@ export default async function WeavePage({ searchParams }: PageProps<"/admin/vaev
   const { relation } = await searchParams;
   const filter = RELATION_KINDS.includes(relation as RelationKind) ? (relation as RelationKind) : null;
   const nowAge = villadsAge();
+  const pending = await db
+    .select({
+      id: s.interactions.id,
+      customerId: s.interactions.customerId,
+      customerName: s.customers.name,
+      date: s.interactions.date,
+      kind: s.interactions.kind,
+      title: s.interactions.title,
+      body: s.interactions.body,
+    })
+    .from(s.interactions)
+    .innerJoin(s.customers, eq(s.customers.id, s.interactions.customerId))
+    .where(eq(s.interactions.approved, false))
+    .orderBy(desc(s.interactions.createdAt));
 
   const people = (await db.query.customers.findMany({ with: { periods: true } }))
     .filter((c) => c.periods.length > 0)
@@ -40,6 +65,40 @@ export default async function WeavePage({ searchParams }: PageProps<"/admin/vaev
       >
         Livets væv 🧶
       </AdminTitle>
+
+      {pending.length > 0 && (
+        <section className="card space-y-4 bg-sun/40 p-5">
+          <div>
+            <h2 className="text-xl font-bold">Minder der venter på vurdering ({pending.length})</h2>
+            <p className="text-sm text-ink-soft">
+              Godkend et minde, hvis det beviser venskabet. Så rykker vennen et trin ned ad abonnementsstigen, og prisen
+              falder. Afviser du det, slettes det.
+            </p>
+          </div>
+          <ul className="space-y-3">
+            {pending.map((p) => (
+              <li key={p.id} className="rounded-2xl border-2 border-ink/15 bg-white p-4">
+                <p className="text-sm text-ink-soft">
+                  <Link href={`/admin/kunder/${p.customerId}`} className="font-bold underline">
+                    {p.customerName}
+                  </Link>{" "}
+                  · {formatFuzzyDate(p.date)} · {INTERACTION_INFO[p.kind].label}
+                </p>
+                <p className="mt-1 font-bold">{p.title}</p>
+                {p.body && <p className="mt-1 whitespace-pre-line text-sm">{p.body}</p>}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <form action={approveProof.bind(null, p.id)}>
+                    <button className="btn btn-mint !px-3 !py-1 text-sm">✅ Godkend – giv et trin</button>
+                  </form>
+                  <form action={rejectProof.bind(null, p.id)}>
+                    <button className="btn btn-white !px-3 !py-1 text-sm">Afvis</button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <nav className="flex flex-wrap gap-2" aria-label="Filtrér relation">
         <Chip href="/admin/vaev" active={!filter}>

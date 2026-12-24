@@ -47,6 +47,7 @@ export const SOURCE_INFO: Record<InteractionSource, string> = {
   kalender: "Kalender",
   sociale_medier: "Sociale medier",
   foto: "Foto",
+  venskab: "Vennens minde",
 };
 
 export const INTENSITY_LABELS = ["", "Sporadisk", "Af og til", "Jævnligt", "Tæt", "Hver dag"] as const;

@@ -10,12 +10,12 @@ import { db, schema as s } from "@/db";
 import { DAILY_BONUS_SLUG, pickDaily } from "@/lib/daily";
 import { button, esc, layout, send, sendOrderEmails } from "@/lib/email";
 import { SITE_URL } from "@/lib/site";
-import { formatMonthly, SUBSCRIPTION_METHODS, tierFor } from "@/lib/subscription";
+import { FRIEND_TYPE_INFO, formatMonthly, SUBSCRIPTION_METHODS, tierForProofs } from "@/lib/subscription";
 import { cryptoAmount, cryptoRateDkk, getPaymentConfig, STRIPE_MIN_OERE } from "@/lib/payments";
 import { getSettings } from "@/lib/queries";
 import { createCheckoutSession } from "@/lib/stripe";
 import { safeEqual } from "@/lib/tokens";
-import { PAYMENT_METHODS, type PaymentDetails } from "@/db/schema";
+import { FRIEND_TYPES, PAYMENT_METHODS, type PaymentDetails } from "@/db/schema";
 
 /* ---------- Bestilling ---------- */
 
@@ -368,37 +368,74 @@ const subscriptionSchema = z.object({
   name: z.string().trim().min(1, "Skriv dit navn").max(80),
   email: z.string().trim().email("Skriv en gyldig e-mail").max(120),
   phone: z.string().trim().max(20).optional(),
+  friendType: z.enum(FRIEND_TYPES, "Vælg hvem du er i mit liv"),
   friendsSince: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Vælg hvornår vi blev venner"),
   method: z.enum(SUBSCRIPTION_METHODS, "Vælg hvordan du vil betale"),
   note: z.string().trim().max(500).default(""),
   website: z.string().max(0).optional(),
 });
 
-export type SubscriptionState = { ok?: boolean; error?: string; price?: number; tierName?: string };
+export type SubscriptionState = { ok?: boolean; error?: string; price?: number; tierName?: string; pagePath?: string };
 
 export async function subscribeFriendship(_prev: SubscriptionState, form: FormData): Promise<SubscriptionState> {
   const parsed = subscriptionSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Noget gik galt" };
-  const { name, email, phone, friendsSince: since, method, note } = parsed.data;
+  const { name, email, phone, friendType, friendsSince: since, method, note } = parsed.data;
   const friendsSince = new Date(`${since}T12:00:00`);
   const now = new Date();
   if (Number.isNaN(friendsSince.getTime()) || friendsSince > now) return { error: "Vi kan ikke blive venner i fremtiden 🔮" };
   if (friendsSince.getFullYear() < 1900) return { error: "Så gamle venner er vi vist ikke" };
 
-  await db.insert(s.friendshipSubscriptions).values({ name, email, phone: phone || null, friendsSince, method, note });
-  const tier = tierFor(friendsSince, now);
+  // Vennen får sin egen side med køb, fælles minder og formularen til at bevise venskabet
+  const emailClean = email.toLowerCase();
+  const existing = await db.query.customers.findFirst({ where: eq(s.customers.email, emailClean) });
+  let customerId: number;
+  let token: string;
+  if (existing) {
+    customerId = existing.id;
+    token = existing.insightToken ?? randomBytes(24).toString("base64url");
+    await db
+      .update(s.customers)
+      .set({
+        phone: phone || existing.phone,
+        ...(existing.insightToken ? {} : { insightToken: token, insightCreatedAt: new Date(), insightViewedAt: null }),
+      })
+      .where(eq(s.customers.id, existing.id));
+  } else {
+    token = randomBytes(24).toString("base64url");
+    const [created] = await db
+      .insert(s.customers)
+      .values({ name, email: emailClean, phone: phone || null, insightToken: token, insightCreatedAt: new Date() })
+      .returning({ id: s.customers.id });
+    customerId = created.id;
+  }
+
+  await db.insert(s.friendshipSubscriptions).values({
+    name,
+    email: emailClean,
+    phone: phone || null,
+    friendType,
+    customerId,
+    friendsSince,
+    method,
+    note,
+  });
+  const tier = tierForProofs(friendsSince, 0, now);
+  const pageUrl = `${SITE_URL}/vores-venskab/${token}`;
 
   after(async () => {
     const settings = await getSettings();
     const first = esc(name.split(" ")[0]);
+    const type = FRIEND_TYPE_INFO[friendType];
     await send(
-      email,
+      emailClean,
       "Velkommen til venskabsabonnementet 💌",
       layout(
         `Velkommen, ${first}! 🎉`,
-        `<p>Du er på trinnet <b>${tier.emoji} ${esc(tier.name)}</b>, og din månedspris er <b>${formatMonthly(tier.price)}</b>.</p>
-        <p>Prisen falder 10 kr. hver gang, vi har venskabsdag. Jeg sender dig en påmindelse, så du kan rette din faste overførsel.</p>
-        ${button(`${SITE_URL}/abonnement`, "Se hvordan du sætter betalingen op")}`,
+        `<p>Du er her som <b>${type.emoji} ${esc(type.label)}</b> og starter på trinnet <b>${tier.emoji} ${esc(tier.name)}</b> til <b>${formatMonthly(tier.price)}</b> om måneden.</p>
+        <p>Din side er klar: der kan du se, hvad du har købt, vores fælles minder og hvad vi har sammen.</p>
+        <p>Hvert trin ned ad stigen kræver, at du skriver et minde på din side. Jeg vurderer det i Livets væv, og når det er godkendt, falder prisen 10 kr.</p>
+        ${button(pageUrl, "Åbn min side")}`,
       ),
     );
     if (settings.contactEmail)
@@ -407,10 +444,11 @@ export async function subscribeFriendship(_prev: SubscriptionState, form: FormDa
         `Nyt venskabsabonnement: ${name} (${formatMonthly(tier.price)}/md.)`,
         layout(
           `${esc(name)} vil abonnere på dig 🛎️`,
-          `<p>${esc(email)} ${phone ? esc(phone) : ""}</p><p>Venner siden ${since} · ${tier.emoji} ${esc(tier.name)} · betaler med ${esc(method)}</p>
+          `<p>${esc(email)} ${phone ? esc(phone) : ""}</p><p>${type.emoji} ${esc(type.label)} · venner siden ${since} · ${tier.emoji} ${esc(tier.name)} · betaler med ${esc(method)}</p>
+          <p><a href="${pageUrl}">${pageUrl}</a></p>
           ${note ? `<p>“${esc(note)}”</p>` : ""}${button(`${SITE_URL}/admin/abonnementer`, "Åbn abonnementer")}`,
         ),
       );
   });
-  return { ok: true, price: tier.price, tierName: tier.name };
+  return { ok: true, price: tier.price, tierName: tier.name, pagePath: `/vores-venskab/${token}` };
 }

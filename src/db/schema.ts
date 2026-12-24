@@ -243,6 +243,7 @@ export const INTERACTION_SOURCES = [
   "kalender",
   "sociale_medier",
   "foto",
+  "venskab",
 ] as const;
 export type InteractionSource = (typeof INTERACTION_SOURCES)[number];
 
@@ -259,6 +260,8 @@ export const interactions = sqliteTable(
     title: encryptedText("interactions", "title").notNull(),
     body: encryptedText("interactions", "body").notNull().default(""),
     source: text("source", { enum: INTERACTION_SOURCES }).notNull().default("hukommelse"),
+    /** Minder fra vennen selv skal godkendes i Livets væv, før de tæller som bevis */
+    approved: integer("approved", { mode: "boolean" }).notNull().default(true),
     ...timestamps,
   },
   (t) => [index("interactions_customer_idx").on(t.customerId, t.date)],
@@ -657,7 +660,10 @@ export const eventSignups = sqliteTable(
 export const SUBSCRIPTION_STATUSES = ["aktiv", "opsagt"] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
-/** Venskabsabonnementer – prisen beregnes ud fra friendsSince (se lib/subscription.ts) */
+export const FRIEND_TYPES = ["naer_ven", "gammel_skolekammerat", "fest_ven", "familie"] as const;
+export type FriendType = (typeof FRIEND_TYPES)[number];
+
+/** Venskabsabonnementer – trinnet kræver både år som ven og godkendte minder (se lib/subscription.ts) */
 export const friendshipSubscriptions = sqliteTable(
   "friendship_subscriptions",
   {
@@ -665,15 +671,19 @@ export const friendshipSubscriptions = sqliteTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     phone: text("phone"),
-    /** Hvornår venskabet begyndte – bestemmer prisen */
+    /** Hvornår venskabet begyndte – sætter loftet for, hvor langt ned ad stigen man kan komme */
     friendsSince: integer("friends_since", { mode: "timestamp" }).notNull(),
+    /** Hvilken slags ven abonnementet tilhører */
+    friendType: text("friend_type", { enum: FRIEND_TYPES }).notNull().default("naer_ven"),
+    /** Vennen bag abonnementet – giver adgang til vennens egen side */
+    customerId: integer("customer_id").references(() => customers.id, { onDelete: "set null" }),
     /** bank | mobilepay | paypal | buymeacoffee */
     method: text("method").notNull(),
     note: text("note").notNull().default(""),
     status: text("status", { enum: SUBSCRIPTION_STATUSES }).notNull().default("aktiv"),
     ...timestamps,
   },
-  (t) => [index("friendship_subscriptions_status_idx").on(t.status)],
+  (t) => [index("friendship_subscriptions_status_idx").on(t.status), index("friendship_subscriptions_customer_idx").on(t.customerId)],
 );
 
 /** "Sig at du er interesseret" på en aktivitet – de får besked, når der kommer en ny dato */
