@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { after } from "next/server";
 import { ArchiveConversations } from "@/components/archive-conversations";
 import { ArchiveStats } from "@/components/archive-stats";
+import { ProofMemoryForm } from "@/components/proof-memory-form";
 import { loadInsightConversationAction } from "./actions";
 import { LifeTimeline } from "@/components/life-timeline";
 import { PrintButton } from "@/components/print-button";
@@ -22,6 +23,17 @@ import {
 import { formatKr } from "@/lib/money";
 import { STATUS_INFO } from "@/lib/order-status";
 import { getSettings } from "@/lib/queries";
+import {
+  FRIEND_TYPE_INFO,
+  formatDuration,
+  formatMonthly,
+  maxTierIndexForMonths,
+  monthsBetween,
+  nextProofTier,
+  TIERS,
+  tierForProofs,
+} from "@/lib/subscription";
+import { approvedProofCount, getSubscriptionForCustomer } from "@/lib/subscription-data";
 import { yearOf } from "@/lib/wrapped";
 
 export const metadata: Metadata = {
@@ -36,9 +48,11 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
   if (!c) notFound();
   after(() => db.update(s.customers).set({ insightViewedAt: new Date() }).where(eq(s.customers.id, c.id)));
 
-  const [settings, letters] = await Promise.all([
+  const [settings, letters, subscription, proofs] = await Promise.all([
     getSettings(),
     db.query.yearLetters.findMany({ where: eq(s.yearLetters.published, true), columns: { year: true } }),
+    getSubscriptionForCustomer(c.id),
+    approvedProofCount(c.id),
   ]);
   const ourYears = [...new Set(c.interactions.map((i) => yearOf(i.date)))]
     .filter((y) => letters.some((l) => l.year === y))
@@ -48,6 +62,12 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
   const rel = c.relation ? RELATION_INFO[c.relation] : RELATION_INFO.andet;
   const firstName = (c.nickname || c.name).split(" ")[0];
   const span = activeSpan(c.periods);
+  const now = new Date();
+  const subMonths = subscription ? monthsBetween(subscription.friendsSince, now) : 0;
+  const subType = subscription ? FRIEND_TYPE_INFO[subscription.friendType] : null;
+  const subTier = subscription ? tierForProofs(subscription.friendsSince, proofs, now) : null;
+  const subNext = subscription ? nextProofTier(subscription.friendsSince, proofs, now) : null;
+  const subMaxTier = subscription ? TIERS[maxTierIndexForMonths(subMonths)] : null;
   const moments = c.interactions.flatMap((i) => {
     const age = ageAtDate(i.date);
     return age === null ? [] : [{ age, emoji: INTERACTION_INFO[i.kind].emoji, title: i.title }];
@@ -80,6 +100,55 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
             </a>
           ))}
         </nav>
+      )}
+
+      {subscription && subType && subTier && subMaxTier && (
+        <section className="card space-y-4 bg-mint/30 p-5">
+          <h2 className="text-2xl font-bold">Dit venskabsabonnement</h2>
+          <p className="text-lg">
+            Du er her som <strong>{subType.emoji} {subType.label}</strong> og har kendt mig i{" "}
+            <strong>{formatDuration(subMonths)}</strong>.
+            {subscription.status === "opsagt" && <> Abonnementet er opsagt.</>}
+          </p>
+          <dl className="grid gap-3 text-sm sm:grid-cols-3">
+            <div className="rounded-2xl bg-white/80 p-3">
+              <dt className="font-bold text-ink-soft">Dit trin</dt>
+              <dd className="font-display text-lg">{subTier.emoji} {subTier.name} · trin {subTier.year}</dd>
+            </div>
+            <div className="rounded-2xl bg-white/80 p-3">
+              <dt className="font-bold text-ink-soft">Din pris</dt>
+              <dd className="font-display text-lg">{formatMonthly(subTier.price)}/md.</dd>
+            </div>
+            <div className="rounded-2xl bg-white/80 p-3">
+              <dt className="font-bold text-ink-soft">Godkendte minder</dt>
+              <dd className="font-display text-lg">{proofs}</dd>
+            </div>
+          </dl>
+          {subNext ? (
+            <p>
+              Næste trin er <strong>{subNext.emoji} {subNext.name}</strong> til {formatMonthly(subNext.price)}/md. Skriv et
+              minde nedenfor – når jeg har godkendt det i Livets væv, falder prisen.
+            </p>
+          ) : (
+            <p>
+              {proofs >= subMaxTier.year - 1
+                ? "Du er på det højeste trin, dit kendskab til mig giver adgang til. 🫶"
+                : `Dit kendskab til mig rækker til trin ${subMaxTier.year} (${subMaxTier.name}). Skriv et minde for at komme videre.`}
+            </p>
+          )}
+          <div className="rounded-2xl border-[3px] border-ink bg-white p-4">
+            <h3 className="font-display text-xl font-bold">Bevis venskabet med et minde 🧶</h3>
+            <p className="mb-3 text-sm text-ink-soft">
+              Hvert godkendt minde giver ét trin ned ad stigen. Mindet gemmes i vores fælles interaktioner og vises her
+              på siden.
+            </p>
+            {subscription.status === "aktiv" ? (
+              <ProofMemoryForm token={token} />
+            ) : (
+              <p className="text-sm text-ink-soft">Abonnementet er opsagt – skriv til mig, hvis du vil i gang igen.</p>
+            )}
+          </div>
+        </section>
       )}
 
       <section className="card space-y-3 p-5">
@@ -154,6 +223,8 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
                 <div>
                   <p className="text-sm text-ink-soft">
                     {formatFuzzyDate(i.date)} · {INTERACTION_INFO[i.kind].label} · kilde: {SOURCE_INFO[i.source].toLowerCase()}
+                    {i.source === "venskab" && !i.approved && <> · ⏳ afventer vurdering</>}
+                    {i.source === "venskab" && i.approved && <> · ✅ godkendt</>}
                   </p>
                   <p className="font-bold">{i.title}</p>
                   {i.body && <p className="whitespace-pre-line text-sm">{i.body}</p>}

@@ -1,7 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -23,10 +23,14 @@ import {
 import { destroySession, forgetAllDevices, requireAdmin } from "@/lib/auth";
 import { fromLocalInput } from "@/lib/dates";
 import { isFuzzyDate, LIFESPAN } from "@/lib/life-archive";
-import { sendStatusEmail } from "@/lib/email";
+import { button, esc, layout, send, sendStatusEmail } from "@/lib/email";
 import { syncSignupsWithOrderStatus } from "@/lib/events";
 import { parseKr } from "@/lib/money";
 import { registerPayment } from "@/lib/order-payments";
+import { getSettings } from "@/lib/queries";
+import { SITE_URL } from "@/lib/site";
+import { formatMonthly, tierForProofs } from "@/lib/subscription";
+import { approvedProofCount } from "@/lib/subscription-data";
 import { saveUpload } from "@/lib/upload";
 
 function refresh() {
@@ -605,4 +609,67 @@ export async function setSubscriptionStatus(id: number, status: SubscriptionStat
   if (!SUBSCRIPTION_STATUSES.includes(status)) throw new Error("Ugyldig status");
   await db.update(s.friendshipSubscriptions).set({ status }).where(eq(s.friendshipSubscriptions.id, id));
   revalidatePath("/admin/abonnementer");
+}
+
+/** Godkend et minde i Livets væv – det giver vennen et trin ned ad abonnementsstigen */
+export async function approveProof(id: number) {
+  await requireAdmin();
+  const interaction = await db.query.interactions.findFirst({ where: eq(s.interactions.id, id) });
+  if (!interaction) return;
+  await db.update(s.interactions).set({ approved: true }).where(eq(s.interactions.id, id));
+  refresh();
+  revalidatePath("/admin/vaev");
+
+  after(async () => {
+    const sub = await db.query.friendshipSubscriptions.findFirst({
+      where: eq(s.friendshipSubscriptions.customerId, interaction.customerId),
+      orderBy: [desc(s.friendshipSubscriptions.createdAt)],
+    });
+    if (!sub || sub.status !== "aktiv") return;
+    const customer = await db.query.customers.findFirst({ where: eq(s.customers.id, interaction.customerId) });
+    if (!customer) return;
+    const proofs = await approvedProofCount(customer.id);
+    const tier = tierForProofs(sub.friendsSince, proofs);
+    const settings = await getSettings();
+    const pageUrl = customer.insightToken ? `${SITE_URL}/vores-venskab/${customer.insightToken}` : `${SITE_URL}/abonnement`;
+    if (customer.email)
+      await send(
+        customer.email,
+        "Dit minde er godkendt – nyt trin og ny pris 🎉",
+        layout(
+          `Tak for mindet, ${esc(customer.name.split(" ")[0])}! 🎉`,
+          `<p>Jeg har godkendt “${esc(interaction.title)}” i Livets væv. Vores venskab er nu på trinnet <b>${tier.emoji} ${esc(tier.name)}</b>.</p>
+          <p>Din månedspris er nu <b>${formatMonthly(tier.price)}</b>. ${
+            tier.price < 0
+              ? "Du skal stoppe din faste overførsel – fra nu af betaler jeg dig 5 kr. om måneden."
+              : tier.price === 0
+                ? "Du kan stoppe din faste overførsel – venskabet er gratis i år."
+                : "Husk at rette beløbet på din faste overførsel."
+          }</p>
+          <p>Vil du længere ned ad stigen, kan du skrive et nyt minde på din side.</p>
+          ${button(pageUrl, "Åbn min side")}`,
+        ),
+      );
+    if (tier.price < 0 && settings.contactEmail) {
+      const before = tierForProofs(sub.friendsSince, Math.max(0, proofs - 1));
+      if (before.price >= 0)
+        await send(
+          settings.contactEmail,
+          `Du skal nu betale ${sub.name} 5 kr. om måneden`,
+          layout(
+            "Et venskab er blevet rentabelt 📈",
+            `<p>${esc(sub.name)} har bevist venskabet hele vejen ned til trin 10. Opret en fast overførsel på 5 kr./md.</p>
+            <p>${esc(sub.email)} ${sub.phone ? esc(sub.phone) : ""}</p>`,
+          ),
+        );
+    }
+  });
+}
+
+/** Afvis et minde – det slettes og giver ingen prisændring */
+export async function rejectProof(id: number) {
+  await requireAdmin();
+  await db.delete(s.interactions).where(eq(s.interactions.id, id));
+  refresh();
+  revalidatePath("/admin/vaev");
 }

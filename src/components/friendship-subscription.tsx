@@ -1,15 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { subscribeFriendship, type SubscriptionState } from "@/app/actions";
+import type { FriendType } from "@/db/schema";
 import {
-  breakEvenMonth,
+  FRIEND_TYPE_INFO,
+  FRIEND_TYPE_ORDER,
   formatDuration,
   formatMonthly,
+  maxTierIndexForMonths,
   monthsBetween,
-  nextPriceDrop,
-  tierForMonth,
-  totalAfter,
+  TIERS,
+  tierForProofs,
   type SubscriptionMethod,
 } from "@/lib/subscription";
 
@@ -25,36 +28,76 @@ const toInput = (d: Date) =>
 
 export function FriendshipSubscription({ methods }: { methods: SubscriptionMethod[] }) {
   const [today] = useState(() => new Date());
+  const [friendType, setFriendType] = useState<FriendType>("naer_ven");
   const [since, setSince] = useState(() => toInput(today));
   const [state, action, pending] = useActionState<SubscriptionState, FormData>(subscribeFriendship, {});
 
   const sinceDate = /^\d{4}-\d{2}-\d{2}$/.test(since) ? new Date(`${since}T12:00:00`) : today;
   const valid = !Number.isNaN(sinceDate.getTime()) && sinceDate <= today;
   const months = valid ? monthsBetween(sinceDate, today) : 0;
-  const tier = tierForMonth(months);
-  const paid = totalAfter(months);
-  const drop = valid ? nextPriceDrop(sinceDate, today) : null;
-  const breakEven = breakEvenMonth();
-  const left = breakEven - months;
+  const maxTier = TIERS[maxTierIndexForMonths(months)];
+  // Nye abonnenter starter altid på trin 1; hvert godkendt minde giver et trin ned
+  const tier = tierForProofs(sinceDate, 0, today);
+  const typeInfo = FRIEND_TYPE_INFO[friendType];
 
   if (state.ok)
     return (
       <div className="card animate-pop-in bg-mint p-8 text-center">
-        <p className="text-6xl" aria-hidden="true">🥳</p>
+        <p className="text-6xl" aria-hidden="true">
+          🥳
+        </p>
         <p className="mt-2 font-display text-3xl font-bold">Velkommen som abonnent!</p>
         <p className="mt-2 text-lg">
-          Du er på trinnet <strong>{state.tierName}</strong> og betaler{" "}
-          <strong>{formatMonthly(state.price ?? 0)}</strong> om måneden. Sæt den faste overførsel op herunder – du
-          får en mail på vores venskabsdag, når prisen falder.
+          Du er her som <strong>{typeInfo.emoji} {typeInfo.label}</strong> og starter på trinnet{" "}
+          <strong>{state.tierName}</strong> til <strong>{formatMonthly(state.price ?? 0)}</strong> om måneden.
         </p>
+        <p className="mt-2">
+          Hvert trin ned ad stigen kræver et godkendt minde. Skriv dit første minde på din egen side – der kan du også
+          se, hvad du har købt, og hvad vi har haft sammen.
+        </p>
+        {state.pagePath && (
+          <Link href={state.pagePath} className="btn btn-sun mt-4">
+            Åbn min side
+          </Link>
+        )}
       </div>
     );
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
       <div className="card space-y-4 bg-sun p-6">
+        <fieldset>
+          <legend className="font-display text-xl font-bold">Hvem er du i mit liv?</legend>
+          <div className="mt-2 grid gap-2">
+            {FRIEND_TYPE_ORDER.map((t) => {
+              const info = FRIEND_TYPE_INFO[t];
+              return (
+                <label
+                  key={t}
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border-[3px] border-ink px-3 py-2 ${
+                    friendType === t ? "bg-white" : "bg-white/50"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="friendTypeChoice"
+                    checked={friendType === t}
+                    onChange={() => setFriendType(t)}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="font-bold">
+                      {info.emoji} {info.label}
+                    </span>
+                    <span className="block text-sm text-ink-soft">{info.tagline}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
         <label className="block">
-          <span className="font-display text-xl font-bold">Hvornår blev vi venner?</span>
+          <span className="font-display text-xl font-bold">Hvor længe har du kendt mig?</span>
           <input
             type="date"
             className="input mt-2"
@@ -63,41 +106,46 @@ export function FriendshipSubscription({ methods }: { methods: SubscriptionMetho
             min="1900-01-01"
             onChange={(e) => setSince(e.target.value)}
           />
-          <span className="mt-1 block text-sm">Er vi allerede venner, starter du længere nede ad trappen.</span>
+          <span className="mt-1 block text-sm">
+            Vi er blevet ældre – skriv gerne langt tilbage. Datoen sætter loftet for, hvor langt ned du kan komme.
+          </span>
         </label>
         <div className="rounded-2xl border-[3px] border-ink bg-white p-4">
-          <p className="text-sm font-bold uppercase tracking-wide text-ink-soft">Din pris lige nu</p>
-          <p className={`font-display text-5xl font-bold ${tier.price < 0 ? "text-mint" : ""}`}>
+          <p className="text-sm font-bold uppercase tracking-wide text-ink-soft">Din pris ved start</p>
+          <p className="font-display text-5xl font-bold">
             {formatMonthly(tier.price)}
             <span className="text-xl"> / md.</span>
           </p>
           <p className="mt-1 font-semibold">
-            {tier.emoji} {tier.name} · venskabsår {Math.floor(months / 12) + 1}
+            {tier.emoji} {tier.name} · trin 1
+          </p>
+          <p className="mt-1 text-sm">
+            Du er her som {typeInfo.emoji} {typeInfo.label}.
           </p>
         </div>
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-2xl bg-white/70 p-3">
-            <dt className="font-bold">Venner i</dt>
+            <dt className="font-bold">Kendt i</dt>
             <dd className="font-display text-lg">{months ? formatDuration(months) : "under en måned"}</dd>
           </div>
           <div className="rounded-2xl bg-white/70 p-3">
-            <dt className="font-bold">Næste prisfald</dt>
+            <dt className="font-bold">Højeste trin for dig</dt>
             <dd className="font-display text-lg">
-              {drop ? drop.toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" }) : "Aldrig – du er i mål"}
+              {maxTier.year === 1 ? "Kun trin 1 endnu" : `${maxTier.emoji} ${maxTier.name}`}
             </dd>
           </div>
-          <div className="rounded-2xl bg-white/70 p-3">
-            <dt className="font-bold">Havde du abonneret fra start</dt>
-            <dd className="font-display text-lg">{formatMonthly(paid).replace(" kr.", " kr. betalt")}</dd>
-          </div>
-          <div className="rounded-2xl bg-white/70 p-3">
-            <dt className="font-bold">Venskabet går i nul</dt>
-            <dd className="font-display text-lg">{left > 0 ? `om ${formatDuration(left)}` : "Det er sket! 🎉"}</dd>
+          <div className="rounded-2xl bg-white/70 p-3 sm:col-span-2">
+            <dt className="font-bold">Sådan falder prisen</dt>
+            <dd className="text-base">
+              Hvert trin ned kræver ét minde, der beviser venskabet, og som jeg godkender i Livets væv. Du skriver
+              mindet på din egen side, når abonnementet er oprettet.
+            </dd>
           </div>
         </dl>
       </div>
 
       <form action={action} className="card space-y-4 p-6">
+        <input type="hidden" name="friendType" value={friendType} />
         <input type="hidden" name="friendsSince" value={since} />
         <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
         <p className="font-display text-2xl font-bold">Tegn abonnement ✍️</p>
@@ -134,6 +182,10 @@ export function FriendshipSubscription({ methods }: { methods: SubscriptionMetho
         <button className="btn btn-coral w-full justify-center text-lg" disabled={pending || !valid}>
           {pending ? "Et øjeblik…" : `Start abonnement til ${formatMonthly(tier.price)}/md.`}
         </button>
+        <p className="text-xs text-ink-soft">
+          Din egen side oprettes med det samme. Der kan du se dine køb, vores fælles minder og skrive det første
+          minde til vurdering.
+        </p>
         <p className="text-xs text-ink-soft">
           Ingen binding. Du kan opsige, når du vil – men så starter du forfra på 79 kr., hvis du fortryder.
         </p>

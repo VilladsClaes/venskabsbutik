@@ -16,9 +16,9 @@ import {
 } from "@/lib/subscription";
 
 export const metadata: Metadata = {
-  title: "Venskabsabonnementet – jo længere vi er venner, jo billigere bliver det",
+  title: "Venskabsabonnementet – bevis venskabet, og prisen falder",
   description:
-    "Start på 79 kr. om måneden. Prisen falder hvert år, og efter 10 år betaler jeg dig. Uanmeldte kaffebesøg og uopfordrede råd er inkluderet.",
+    "Vælg om du er nær ven, gammel skolekammerat, fest-ven eller familie. Start på 79 kr. om måneden, og skriv et minde for hvert trin ned ad stigen.",
 };
 
 /** Lille trappediagram: en søjle pr. venskabsår, den sidste under nul */
@@ -31,7 +31,7 @@ function PriceStairs() {
   const y = (v: number) => pad.top + ((max - v) / (max - min)) * (H - pad.top - pad.bottom);
   const bw = (W - pad.left - pad.right) / TIERS.length;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Månedsprisen falder fra 79 kr. i år 1 til minus 5 kr. fra år 10">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Månedsprisen falder fra 79 kr. på trin 1 til minus 5 kr. på trin 10">
       <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="#2b2d42" strokeWidth={3} />
       {TIERS.map((t, i) => {
         const x = pad.left + i * bw + 5;
@@ -61,7 +61,7 @@ function PriceStairs() {
               {formatMonthly(t.price).replace(" kr.", "")}
             </text>
             <text x={x + (bw - 10) / 2} y={H - 6} textAnchor="middle" fontSize={13} fill="#5c5f7a">
-              {t.year === LAST_TIER.year ? `år ${t.year}+` : `år ${t.year}`}
+              {t.year === LAST_TIER.year ? `trin ${t.year}+` : `trin ${t.year}`}
             </text>
           </g>
         );
@@ -94,8 +94,8 @@ export default async function SubscriptionPage() {
           <p className="animate-float text-6xl" aria-hidden="true">📉</p>
           <h1 className="mt-2 text-5xl font-bold sm:text-6xl">Venskabsabonnementet</h1>
           <p className="mt-4 text-xl font-semibold">
-            Det eneste abonnement, der bliver <em>billigere</em>, jo længere du har det. Start på 79 kr. om måneden – og
-            efter 10 år betaler jeg dig.
+            Det eneste abonnement, der bliver <em>billigere</em>, hver gang du beviser venskabet. Vælg din type ven,
+            fortæl hvor længe du har kendt mig – og skriv et minde for hvert trin ned ad stigen.
           </p>
           <a href="#tegn" className="btn btn-coral mt-6 text-lg">
             Beregn din pris ↓
@@ -105,10 +105,12 @@ export default async function SubscriptionPage() {
 
       <section className="mx-auto grid max-w-5xl gap-8 px-4 md:grid-cols-[1.4fr_1fr]">
         <Reveal className="card p-6">
-          <h2 className="text-3xl font-bold">Prisen falder hvert år 🪜</h2>
+          <h2 className="text-3xl font-bold">Prisen falder, når du beviser venskabet 🪜</h2>
           <p className="mt-2 text-lg">
-            På hver venskabsdag falder månedsprisen med 10 kr. I år 9 er venskabet gratis. Fra år 10 er det{" "}
-            <strong>rentabelt</strong>: så overfører jeg 5 kr. til dig. Hver måned. Resten af livet.
+            Du vælger, om du er nær ven, gammel skolekammerat, fest-ven eller familie, og hvor længe du har kendt mig.
+            Hvert trin ned ad stigen kræver ét minde, som jeg godkender i <strong>Livets væv</strong>. Så falder
+            månedsprisen med 10 kr. På trin 9 er venskabet gratis, og på trin 10 er det <strong>rentabelt</strong>: så
+            overfører jeg 5 kr. til dig. Hver måned. Resten af livet.
           </p>
           <div className="mt-4">
             <PriceStairs />
@@ -117,7 +119,8 @@ export default async function SubscriptionPage() {
         <Reveal className="card rotate-1 bg-mint p-6" delay={120}>
           <h2 className="text-3xl font-bold">Regnestykket 🧮</h2>
           <p className="mt-3 text-lg">
-            I de første 9 år betaler du i alt <strong>{formatMonthly(paidBeforeRefund)}</strong>.
+            På de første 9 trin betaler du i alt <strong>{formatMonthly(paidBeforeRefund)}</strong> – hvis du beviser
+            venskabet hele vejen ned.
           </p>
           <p className="mt-3 text-lg">
             Med 5 kr. retur om måneden har du fået det hele tilbage efter{" "}
@@ -145,7 +148,7 @@ export default async function SubscriptionPage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-bold uppercase tracking-wide text-ink-soft">
-                    {t.year === LAST_TIER.year ? `År ${t.year} og frem` : `År ${t.year}`}
+                    {t.year === LAST_TIER.year ? `Trin ${t.year} og frem` : `Trin ${t.year}`}
                   </p>
                   <h3 className="text-2xl font-bold">
                     <span aria-hidden="true">{t.emoji} </span>
@@ -181,7 +184,7 @@ export default async function SubscriptionPage() {
         <Reveal>
           <h2 className="text-center text-4xl font-bold">Sådan sætter du betalingen op 🔁</h2>
           <p className="mt-2 text-center text-ink-soft">
-            Du får en mail på vores venskabsdag, så du kan rette beløbet, når prisen falder.
+            Du får en mail, når et minde er godkendt, så du kan rette beløbet – prisen falder med 10 kr. pr. trin.
           </p>
         </Reveal>
         <div className="mt-8 grid gap-5 md:grid-cols-2">
@@ -250,6 +253,7 @@ export default async function SubscriptionPage() {
           <Reveal className="card bg-sun p-6 md:col-span-2" delay={60}>
             <h3 className="text-2xl font-bold">📜 Med småt</h3>
             <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>Hvert trin ned kræver et minde, der beviser venskabet, og som jeg godkender i Livets væv. Din type ven og hvor længe, vi har kendt hinanden, sætter loftet for, hvor langt ned du kan komme.</li>
               <li>Prisen reguleres ikke efter nettoprisindekset. Den reguleres efter, hvor mange gange du har hørt min historie fra Roskilde 2009.</li>
               <li>Uanmeldte kaffebesøg kan ikke overføres til andre venner eller veksles til kontanter.</li>
               <li>Opsiger du og fortryder, starter du forfra på 79 kr. Venskab er ikke noget, man pauser.</li>

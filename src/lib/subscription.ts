@@ -1,8 +1,29 @@
 /**
- * Venskabsabonnementet: prisen falder for hvert år, I har været venner.
- * År 1 koster 79 kr./md., så falder det 10 kr. om året, til venskabet i år 10
- * bliver rentabelt, og jeg betaler 5 kr./md. tilbage. Beløb er i øre.
+ * Venskabsabonnementet: trin 1 koster 79 kr./md., og for hvert trin ned falder
+ * prisen 10 kr., til venskabet på trin 10 bliver rentabelt, og jeg betaler
+ * 5 kr./md. tilbage. Beløb er i øre.
+ *
+ * Hvor langt ned ad stigen man kan komme afhænger af to ting: hvor mange år man
+ * har kendt mig, og hvor mange godkendte minder man har skrevet i interaktionerne.
+ * Hvert trin ned kræver ét godkendt minde fra Livets væv.
  */
+
+import type { FriendType } from "@/db/schema";
+
+export const PROOF_SOURCE = "venskab" as const;
+
+export const FRIEND_TYPE_ORDER: FriendType[] = ["naer_ven", "gammel_skolekammerat", "fest_ven", "familie"];
+
+export const FRIEND_TYPE_INFO: Record<FriendType, { label: string; emoji: string; tagline: string }> = {
+  naer_ven: { label: "Nær ven", emoji: "💛", tagline: "Dem, man skriver til uden at tænke over det" },
+  gammel_skolekammerat: {
+    label: "Gammel skolekammerat",
+    emoji: "🎒",
+    tagline: "I har delt blyanter, hemmeligheder og måske en lærer",
+  },
+  fest_ven: { label: "Fest-ven", emoji: "🎉", tagline: "Ses til fester og aftaler at ses uden for festerne" },
+  familie: { label: "Familie", emoji: "🏡", tagline: "Blod er tykkere end vand – og i hvert fald tykkere end MobilePay" },
+};
 
 export type SubscriptionTier = {
   /** Venskabsår, 1-baseret. Det sidste trin gælder resten af livet. */
@@ -155,8 +176,31 @@ export function tierForMonth(month: number): SubscriptionTier {
   return TIERS[Math.min(Math.floor(month / 12), TIERS.length - 1)];
 }
 
-export function tierFor(friendsSince: Date, now = new Date()): SubscriptionTier {
-  return tierForMonth(monthsBetween(friendsSince, now));
+/** Højeste trin (0-baseret) man kan få for det antal måneder, man har kendt mig */
+export function maxTierIndexForMonths(months: number): number {
+  return Math.min(Math.floor(months / 12), TIERS.length - 1);
+}
+
+/** Antal godkendte minder giver samme antal trin ned – trin 1 kræver ingen */
+export function tierIndexForProofs(proofs: number): number {
+  return Math.min(Math.max(0, Math.floor(proofs)), TIERS.length - 1);
+}
+
+/** Det trin man står på lige nu: det laveste af årstal og godkendte minder */
+export function eligibleTierIndex(months: number, proofs: number): number {
+  return Math.min(maxTierIndexForMonths(months), tierIndexForProofs(proofs));
+}
+
+export function tierForProofs(friendsSince: Date, proofs: number, now = new Date()): SubscriptionTier {
+  return TIERS[eligibleTierIndex(monthsBetween(friendsSince, now), proofs)];
+}
+
+/** Næste trin på stigen, hvis det findes og vennen har kendt mig længe nok */
+export function nextProofTier(friendsSince: Date, proofs: number, now = new Date()): SubscriptionTier | null {
+  const months = monthsBetween(friendsSince, now);
+  const max = maxTierIndexForMonths(months);
+  const current = eligibleTierIndex(months, proofs);
+  return current < max ? TIERS[current + 1] : null;
 }
 
 /** Samlet betalt (netto) efter et antal måneder */
@@ -171,16 +215,6 @@ export function breakEvenMonth(): number {
   const paidBeforeRefund = TIERS.filter((t) => t.price > 0).reduce((s, t) => s + t.price * 12, 0);
   const firstRefundMonth = (LAST_TIER.year - 1) * 12;
   return firstRefundMonth + Math.ceil(paidBeforeRefund / -LAST_TIER.price);
-}
-
-/** Dato for næste prisfald (næste venskabsdag), eller null når prisen ikke falder mere */
-export function nextPriceDrop(friendsSince: Date, now = new Date()): Date | null {
-  const months = monthsBetween(friendsSince, now);
-  const year = Math.floor(months / 12) + 1;
-  if (year >= LAST_TIER.year) return null;
-  const d = new Date(friendsSince);
-  d.setFullYear(friendsSince.getFullYear() + year);
-  return d;
 }
 
 /** "79 kr.", "0 kr." eller "−5 kr." – med rigtigt minustegn */
