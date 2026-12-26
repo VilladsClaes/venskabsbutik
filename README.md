@@ -156,7 +156,7 @@ Anbefalet (gratis til en hobbybutik): **Vercel** til hjemmesiden + **Turso** til
 | Hvad | Hvor |
 |---|---|
 | Leveringsdagbog (sted, foto, hvem) – driver kort, globus og tællere | `/admin/leverancer` |
-| Bænkekortet, Himmelglobussen, Tankemåleren, Lussing-hitlisten, Fødselsdags-nedtællingen, Rutekortet, Væggen, Godhedstermometret, Gækkebrev-værkstedet, Godnathistorierne | `/oplevelser` |
+| Bænkekortet, Himmelglobussen, Tankemåleren, Lussing-hitlisten, Fødselsdags-nedtællingen, Rutekortet, Væggen, Godhedstermometret, Gækkebrev-værkstedet, Godnathistorierne, Navneværkstedet, Samtalebrevet | `/oplevelser` |
 | Gavetilstand med digitalt gavekort | kurven → “Det er en gave” → `/gave/<ordre>` |
 | Venskabsniveauer og venskabscertifikat | ordresiden |
 | Dagens venskab (gratis bonus), lykkehjul, live-ticker | forsiden |
