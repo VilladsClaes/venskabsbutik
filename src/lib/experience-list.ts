@@ -88,6 +88,14 @@ export const EXPERIENCES = [
     text: "Søg i alle godkendte danske navne, og byg nye navne af navneled.",
     products: ["jeg-navngiver-din-baby"],
   },
+  {
+    slug: "samtalebrev",
+    title: "Samtalebrevet",
+    emoji: "💌",
+    color: "#e6ccb2",
+    text: "Skriv et gratis brev med et kompliment og et spørgsmål – og send det til en ven.",
+    products: ["haandskrevet-brev", "noget-at-snakke-om"],
+  },
 ] as const;
 
 export type ExperienceSlug = (typeof EXPERIENCES)[number]["slug"];

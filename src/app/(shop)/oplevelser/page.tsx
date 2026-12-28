@@ -14,7 +14,7 @@ export default function ExperiencesPage() {
     <>
       <section className="relative overflow-hidden border-b-[3px] border-ink bg-gradient-to-b from-sky-deep via-sky to-cream">
         <DriftingClouds count={4} />
-        <RisingEmojis count={10} emojis={["🪑", "🌍", "💭", "👋", "🎂", "🚲", "🖼️", "🌡️", "✂️", "🌙"]} />
+        <RisingEmojis count={10} emojis={["🪑", "🌍", "💭", "👋", "🎂", "🚲", "🖼️", "🌡️", "✂️", "🌙", "💌"]} />
         <div className="relative z-10 mx-auto max-w-4xl px-4 py-16 text-center">
           <Rainbow width={340} className="mx-auto max-w-full" />
           <h1 className="-mt-8 text-5xl font-bold sm:text-7xl">Oplevelser</h1>

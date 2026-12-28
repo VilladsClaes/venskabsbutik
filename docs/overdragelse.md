@@ -44,7 +44,7 @@ Færdigt og i drift:
 - Admin: overblik, ordrer med forarbejde (tjekliste, udkast, billeder), produkter, kunder/venne-arkiv med
   livstidslinje og indsigtslink (`/vores-venskab/<token>`), "Årets gang", leverancer, kalender, abonnementer, indstillinger.
 - Oplevelser (`/oplevelser`): bænkekort, himmelglobus, tankemåler, lussing-hitliste, fødselsdage, rutekort, væggen,
-  godhedstermometer, gækkebrev-værksted, godnathistorier.
+  godhedstermometer, gækkebrev-værksted, godnathistorier, navneværksted, samtalebrev.
 - Kalender og events med tilmelding, Google/Outlook-synk og ICS-feed.
 - Stripe-webhook håndterer også forsinkede betalinger, der fejler (PR #2), med test i `test/stripe-webhook.test.ts`.
 
