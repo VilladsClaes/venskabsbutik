@@ -1359,6 +1359,49 @@ export const seedProducts: SeedProduct[] = [
       },
     ],
   },
+  {
+    slug: "svipp-boks",
+    name: "Jeg betaler penge til en Svipp-boks efter dit valg",
+    tagline: "Jeg betaler penge til en Svipp-boks",
+    headline: "Jeg betaler penge til en Svipp-boks – du vælger hvilken",
+    summary: "Du vælger Svipp-boksen og beløbet. Jeg betaler og sender dig et skærmbillede af betalingen.",
+    description:
+      "En Svipp-boks er en lille lokal boks, hvor man kan svippe penge til noget, nogen i nærheden har gang i – et borde-bænkesæt, en svævebane, en legeplads eller hvad der nu mangler lidt penge. Du bestemmer hvilken boks, hvor meget der skal i den, og hvad hilsenen skal sige. Så tager jeg hen til boksen og betaler.\n\nBagefter sender jeg dig et skærmbillede af betalingen, så du kan se, at pengene landede i den rigtige boks med den rigtige hilsen. Jeg betaler kun til bokse, jeg kan finde og nå – og jeg kan ikke garantere, hvad boksen bruger pengene til.",
+    goodFor: [
+      "En lokal sag der mangler lidt penge",
+      "En bænk, en svævebane eller en legeplads i nærheden",
+      "At gøre noget godt uden selv at skulle afsted",
+      "En boks der fortjener lidt ekstra",
+    ],
+    finePrint:
+      "Jeg betaler kun beløbet, du har valgt, og kun til bokse, jeg kan finde. Er boksen væk eller lukket, aftaler vi en løsning – fx en anden boks til samme sag.",
+    delivery: "Du får et skærmbillede af betalingen med din hilsen – digitalt, når pengene er sendt.",
+    emoji: "📦",
+    color: "#52b788",
+    category: "gode-gerninger",
+    priceKind: "custom",
+    price: 20025,
+    priceEndsWith: 25,
+    minPrice: 5025,
+    legacyPath: "/start",
+    media: [
+      img("svipp-boks.jpg", "Skærmbillede af betalinger til en Svipp-boks ved Manstrup Gadekær", {
+        isExample: true,
+        caption: "Sådan ser betalinger i en Svipp-boks ud",
+      }),
+    ],
+    questions: [
+      { label: "Hvilken Svipp-boks skal jeg betale til? (navn og by)", kind: "textarea", required: true },
+      { label: "Hvad skal der stå i hilsenen? (valgfrit)", kind: "textarea" },
+    ],
+    sampleTestimonials: [
+      {
+        authorName: "Mette",
+        emoji: "📦",
+        text: "Han betalte 20,25 kr. til boksen ved gadekæret med hilsenen “Tak for bænken”. Jeg fik et skærmbillede, før jeg selv var nået hjem.",
+      },
+    ],
+  },
 ];
 
 export const seedSettings: Record<string, string> = {
