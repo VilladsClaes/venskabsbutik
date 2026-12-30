@@ -15,6 +15,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .where(eq(s.products.active, true));
   const pages = [
     "",
+    "/gaveideer",
     "/tjenester",
     "/oplevelser",
     "/kalender",
@@ -27,7 +28,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/bogen",
   ];
   return [
-    ...pages.map((p) => ({ url: `${site}${p}`, changeFrequency: "weekly" as const, priority: p ? 0.7 : 1 })),
+    ...pages.map((p) => ({
+      url: `${site}${p}`,
+      changeFrequency: "weekly" as const,
+      priority: p === "" ? 1 : p === "/gaveideer" || p === "/tjenester" ? 0.9 : 0.7,
+    })),
     ...products.map((p) => ({ url: `${site}/tjenester/${p.slug}`, lastModified: p.updatedAt, priority: 0.8 })),
     ...(await getUpcomingEvents()).map((e) => ({ url: `${site}/kalender/${e.slug}`, lastModified: e.updatedAt, priority: 0.7 })),
   ];

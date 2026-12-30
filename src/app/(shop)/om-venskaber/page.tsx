@@ -3,10 +3,24 @@ import Image from "next/image";
 import Link from "next/link";
 import { Reveal } from "@/components/reveal";
 import { DriftingClouds, Rainbow, RisingEmojis } from "@/components/sky";
+import { KEYWORDS, socialMetadata } from "@/lib/seo";
+
+const TITLE = "Om venskaber – hvorfor sælge venskaber?";
+const DESCRIPTION =
+  "Jeg er træt af, at vi aldrig ses. Venskaber og kærlighed kræver, at vi er i hinandens liv. Så meget som muligt.";
 
 export const metadata: Metadata = {
-  title: "Om venskaber – hvorfor sælge venskaber?",
-  description: "Jeg er træt af, at vi aldrig ses. Vi skal være i hinandens liv. Så meget som muligt.",
+  title: TITLE,
+  description: DESCRIPTION,
+  keywords: KEYWORDS,
+  alternates: { canonical: "/om-venskaber" },
+  ...socialMetadata({
+    title: TITLE,
+    description: DESCRIPTION,
+    path: "/om-venskaber",
+    image: "/og/om-venskaber",
+    imageAlt: "Om venskaber – hvorfor sælge venskaber?",
+  }),
 };
 
 const TRUTHS = [

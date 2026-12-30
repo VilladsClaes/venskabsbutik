@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ProductCard, TestimonialCard } from "@/components/product-bits";
@@ -9,6 +10,25 @@ import { DAILY_BONUS_SLUG, pickDaily } from "@/lib/daily";
 import { EXPERIENCES } from "@/lib/experience-list";
 import { GIFT_CARD_SLUG } from "@/lib/gift-card";
 import { getCategories, getPublishedTestimonials, getSettings, getShopProducts, getShopStats } from "@/lib/queries";
+import { KEYWORDS, socialMetadata } from "@/lib/seo";
+
+const HOME_TITLE = "Venskabsbutikken – gaveideer, værtindegaver og venskaber";
+const HOME_DESCRIPTION =
+  "Gaveideer til venner og værtindegaver: køb et gavekort, et digt eller en fælles oplevelse hos Villads. Kærlighed, venskaber og livsindhold – betal med MobilePay.";
+
+export const metadata: Metadata = {
+  title: { absolute: HOME_TITLE },
+  description: HOME_DESCRIPTION,
+  keywords: KEYWORDS,
+  alternates: { canonical: "/" },
+  ...socialMetadata({
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+    path: "/",
+    image: "/og/forside",
+    imageAlt: "Venskabsbutikken – gaveideer, værtindegaver og venskaber",
+  }),
+};
 
 export default async function HomePage() {
   const [products, categories, testimonials, settings, stats] = await Promise.all([
@@ -115,6 +135,9 @@ export default async function HomePage() {
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Link href={`/tjenester/${GIFT_CARD_SLUG}`} className="btn btn-coral text-lg">
                 Køb et gavekort 🎁
+              </Link>
+              <Link href="/gaveideer" className="btn btn-white text-lg">
+                Flere gaveideer 💡
               </Link>
               <span className="text-sm font-semibold text-ink-soft">Fra 10 kr. – du vælger selv beløbet</span>
             </div>
@@ -307,6 +330,36 @@ export default async function HomePage() {
           </div>
         </section>
       )}
+
+      {/* GAVEIDEER – intern links og søgeord */}
+      <section className="mx-auto max-w-4xl px-4 pt-24">
+        <Reveal className="card rotate-1 bg-[#e0f0ff] p-6 sm:p-8">
+          <h2 className="text-3xl font-bold sm:text-4xl">Gaveideer, værtindegaver og venskaber 💡</h2>
+          <p className="mt-3 text-lg">
+            Leder du efter{" "}
+            <Link href="/gaveideer" className="font-bold underline">
+              gaveideer
+            </Link>{" "}
+            til en ven, en veninde eller en værtinde? Her er både det sjove, det personlige og det praktiske: et{" "}
+            <Link href={`/tjenester/${GIFT_CARD_SLUG}`} className="font-bold underline">
+              gavekort
+            </Link>{" "}
+            på et valgfrit beløb, et digt om kærlighed, en håndskrevet hilsen eller en fælles oplevelse fra{" "}
+            <Link href="/kalender" className="font-bold underline">
+              kalenderen
+            </Link>
+            .
+          </p>
+          <p className="mt-3 text-lg">
+            Spørger du “hvad skal jeg lave?”, eller mangler du livsindhold i hverdagen, så tag en ven med til et event – eller
+            køb en lille venskabstjeneste, der gør en forskel. Se alle forslagene under{" "}
+            <Link href="/gaveideer" className="font-bold underline">
+              gaveideer
+            </Link>
+            .
+          </p>
+        </Reveal>
+      </section>
 
       {/* HVEM / HVORFOR */}
       <section className="mx-auto grid max-w-6xl gap-10 px-4 pt-24 md:grid-cols-2">
