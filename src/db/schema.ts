@@ -562,6 +562,9 @@ export const calendarConnections = sqliteTable("calendar_connections", {
 /** Hvad der sidst er sendt som invitation: så vi kun sender opdateringer, når noget har ændret sig */
 export type InviteState = { status: "tentative" | "confirmed" | "cancelled"; attendees: string[]; hash: string };
 
+/** En fil vedhæftet et event (fx en PDF-folder). Filerne ligger i Vercel Blob. */
+export type EventAttachment = { name: string; url: string; type: string; size: number };
+
 export const EVENT_STATUSES = ["samler", "gennemfoeres", "aflyst"] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
 
@@ -603,6 +606,8 @@ export const events = sqliteTable(
     productId: integer("product_id").references(() => products.id, { onDelete: "set null" }),
     /** Rute til rutekortet (GeoJSON), fx en cykeltur gennem Danmark */
     routeGeojson: text("route_geojson", { mode: "json" }).$type<GeoJsonObject>(),
+    /** Filer til download på eventsiden (fx PDF-foldere) */
+    attachments: text("attachments", { mode: "json" }).$type<EventAttachment[]>().notNull().default([]),
     published: integer("published", { mode: "boolean" }).notNull().default(true),
     /** Id på kalenderposten hos hver udbyder */
     externalIds: text("external_ids", { mode: "json" })
