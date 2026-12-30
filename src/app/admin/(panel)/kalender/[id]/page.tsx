@@ -10,6 +10,7 @@ import { toLocalInput } from "@/lib/dates";
 import { EVENT_TEMPLATES } from "@/lib/event-templates";
 import { effectiveDeadline, PAYMENT_DAYS } from "@/lib/events";
 import { formatAmount } from "@/lib/money";
+import { ATTACHMENT_LABELS } from "@/lib/upload";
 
 const SIGNUP_LABEL = { tilmeldt: "📝 Tilmeldt", bekraeftet: "✅ Med", annulleret: "✖ Fjernet/afmeldt" } as const;
 const EVENT_STATUS = {
@@ -218,6 +219,32 @@ export default async function EventAdmin({ params, searchParams }: PageProps<"/a
         <Field label="Rute til kortet (GPX eller GeoJSON)" hint={event?.routeGeojson ? "Der er allerede en rute – upload en ny for at erstatte den" : "Fx eksporteret fra Komoot, Strava eller Google My Maps"}>
           <input name="route" type="file" accept=".gpx,.geojson,.json,application/gpx+xml,application/geo+json" className="input" />
         </Field>
+        <div className="sm:col-span-2">
+          <Field label="Vedhæftede filer" hint="Fx en folder eller et program. Vises som downloadlinks på eventsiden. Max 4 MB pr. fil.">
+            <input
+              name="attachments"
+              type="file"
+              multiple
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.jpg,.jpeg,.png,.webp"
+              className="input"
+            />
+          </Field>
+          {event?.attachments?.length ? (
+            <ul className="mt-2 space-y-1">
+              {event.attachments.map((a) => (
+                <li key={a.url} className="flex flex-wrap items-center gap-3 text-sm">
+                  <a href={a.url} target="_blank" rel="noopener" className="font-semibold underline">
+                    📎 {a.name} ({ATTACHMENT_LABELS[a.type] ?? "fil"})
+                  </a>
+                  <label className="flex items-center gap-1 text-xs text-ink-soft">
+                    <input type="checkbox" name="removeAttachment" value={a.url} className="h-4 w-4 accent-coral" />
+                    Fjern
+                  </label>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
         <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
           <label className="flex items-center gap-2 font-semibold">
             <input type="checkbox" name="published" defaultChecked={v.published} className="h-5 w-5 accent-coral" />

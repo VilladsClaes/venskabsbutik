@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema as s } from "@/db";
-import { CALENDAR_PROVIDERS, type CalendarProvider } from "@/db/schema";
+import { CALENDAR_PROVIDERS, type CalendarProvider, type EventAttachment } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { removeConnection, removeEventFromCalendars, saveIcsUrl, syncEventToCalendars } from "@/lib/calendar";
 import { fetchIcsBusy } from "@/lib/calendar/ics-busy";
@@ -14,6 +14,7 @@ import { INVITE_EMAIL_SETTING } from "@/lib/calendar/invites";
 import { fromLocalInput } from "@/lib/dates";
 import { activateEvent, announceConfirmed, cancelEvent, getSeatsTaken, notifyInterested, removeSignup } from "@/lib/events";
 import { parseKr } from "@/lib/money";
+import { deleteUpload, prettyFileName, saveAttachment } from "@/lib/upload";
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -164,6 +165,25 @@ export async function saveEvent(id: number | null, form: FormData) {
   const route = await readRoute(form.get("route") as File | null);
   if (route === "invalid") back("Ruten kunne ikke læses – brug en GPX- eller GeoJSON-fil", id ?? undefined);
 
+  // Vedhæftede filer: behold dem der ikke er markeret til fjernelse, og læg nye til
+  const current = id
+    ? await db.query.events.findFirst({ where: eq(s.events.id, id), columns: { attachments: true } })
+    : undefined;
+  const remove = new Set(form.getAll("removeAttachment").map(String));
+  const kept = (current?.attachments ?? []).filter((a) => !remove.has(a.url));
+  const removedUrls = (current?.attachments ?? []).filter((a) => remove.has(a.url)).map((a) => a.url);
+  const added: EventAttachment[] = [];
+  for (const file of form.getAll("attachments")) {
+    if (!(file instanceof File) || file.size === 0) continue;
+    try {
+      const { url, type } = await saveAttachment(file);
+      added.push({ name: prettyFileName(file.name) || "Fil", url, type, size: file.size });
+    } catch (e) {
+      back(e instanceof Error ? e.message : "Filen kunne ikke uploades", id ?? undefined);
+    }
+  }
+  const attachments = [...kept, ...added];
+
   let slug = slugify(d.slug || d.title) || "event";
   const clash = await db.query.events.findFirst({ where: eq(s.events.slug, slug), columns: { id: true } });
   if (clash && clash.id !== id) slug = `${slug}-${startsAt.toISOString().slice(0, 10)}`;
@@ -185,12 +205,14 @@ export async function saveEvent(id: number | null, form: FormData) {
     practicalInfo: d.practicalInfo,
     productId: d.productId ? Number(d.productId) : null,
     published: form.get("published") === "on",
+    attachments,
     ...(route ? { routeGeojson: route } : form.get("removeRoute") === "on" ? { routeGeojson: null } : {}),
   };
 
   let eventId = id;
   if (id) await db.update(s.events).set(values).where(eq(s.events.id, id));
   else [{ id: eventId }] = await db.insert(s.events).values(values).returning({ id: s.events.id });
+  for (const url of removedUrls) await deleteUpload(url);
 
   // Sænket minimum, så der allerede er nok? Så gennemføres det med det samme
   const saved = await db.query.events.findFirst({ where: eq(s.events.id, eventId!) });

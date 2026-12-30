@@ -11,6 +11,7 @@ import { eventUrl, googleAddLink, outlookAddLink } from "@/lib/calendar/ics";
 import { formatMoment } from "@/lib/event-text";
 import { checkDeadlinesSoon, effectiveDeadline, formatEventTime, getEventBySlug } from "@/lib/events";
 import { formatKr } from "@/lib/money";
+import { ATTACHMENT_LABELS } from "@/lib/upload";
 
 export const dynamic = "force-dynamic";
 
@@ -119,6 +120,28 @@ export default async function EventPage({ params }: PageProps<"/kalender/[slug]"
             <section className="card -rotate-1 bg-[#e0f0ff] p-5">
               <h2 className="text-2xl font-bold">Praktisk 🎒</h2>
               <p className="mt-2 whitespace-pre-line">{event.practicalInfo}</p>
+            </section>
+          )}
+          {event.attachments.length > 0 && (
+            <section className="card bg-white p-5">
+              <h2 className="text-2xl font-bold">Vedhæftede filer 📎</h2>
+              <ul className="mt-3 space-y-2">
+                {event.attachments.map((a) => (
+                  <li key={a.url}>
+                    <a
+                      href={a.url}
+                      target="_blank"
+                      rel="noopener"
+                      download
+                      className="btn btn-white flex w-full items-center justify-between gap-3 text-left"
+                    >
+                      <span>
+                        ⬇️ Download {a.name} ({ATTACHMENT_LABELS[a.type] ?? "fil"})
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
           {event.routeGeojson && (
