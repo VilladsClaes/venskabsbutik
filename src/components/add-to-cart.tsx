@@ -124,7 +124,9 @@ export function AddToCart({ product }: { product: BuyableProduct }) {
             className={`mt-1 block text-sm ${customError ? "font-bold text-coral" : "text-ink-soft"}`}
           >
             {customError ||
-              `Beløbet skal ende på ,${pad2(product.priceEndsWith ?? 0)} – så ved jeg, hvad det er til.`}
+              (product.priceEndsWith
+                ? `Beløbet skal ende på ,${pad2(product.priceEndsWith)} – så ved jeg, hvad det er til.`
+                : "Skriv et helt antal kroner – fx 250,00.")}
           </span>
         </label>
       )}

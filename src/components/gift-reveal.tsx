@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
+import { formatKr } from "@/lib/money";
 import { burstConfetti } from "./confetti";
 
 export function GiftReveal({
@@ -8,11 +10,13 @@ export function GiftReveal({
   from,
   message,
   items,
+  giftCard = false,
 }: {
   recipient: string;
   from: string;
   message: string | null;
-  items: { name: string; emoji: string; variant: string | null }[];
+  items: { name: string; emoji: string; variant: string | null; value?: number }[];
+  giftCard?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLButtonElement>(null);
@@ -55,7 +59,7 @@ export function GiftReveal({
           “{message}”
         </blockquote>
       )}
-      <p className="mt-8 font-display text-xl font-bold">Du har fået:</p>
+      <p className="mt-8 font-display text-xl font-bold">{giftCard ? "Du har fået et gavekort:" : "Du har fået:"}</p>
       <ul className="mt-3 space-y-2">
         {items.map((it, i) => (
           <li
@@ -65,12 +69,25 @@ export function GiftReveal({
           >
             {it.emoji} {it.name}
             {it.variant && <span className="block text-sm font-semibold">{it.variant}</span>}
+            {it.value != null && <span className="block text-base font-bold">Gavekort på {formatKr(it.value)}</span>}
           </li>
         ))}
       </ul>
-      <p className="mt-8 text-ink-soft">
-        Villads kontakter {from} for at aftale detaljerne. Glæd dig! 💛
-      </p>
+      {giftCard ? (
+        <>
+          <p className="mt-8 text-ink-soft">
+            Gavekortet kan bruges på alle venskaber i butikken. Skriv til Villads, når du vil indløse det – så finder vi sammen ud af,
+            hvad beløbet skal bruges på. 💛
+          </p>
+          <Link href="/tjenester" className="btn btn-coral mt-4">
+            Se venskaberne →
+          </Link>
+        </>
+      ) : (
+        <p className="mt-8 text-ink-soft">
+          Villads kontakter {from} for at aftale detaljerne. Glæd dig! 💛
+        </p>
+      )}
     </div>
   );
 }

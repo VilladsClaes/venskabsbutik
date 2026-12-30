@@ -56,7 +56,7 @@ export function PriceLabel({ product }: { product: Pick<ShopProduct, "priceKind"
   if (product.priceKind === "custom")
     return (
       <span>
-        Du vælger · slutter på ,{String(product.priceEndsWith ?? 0).padStart(2, "0")}
+        {product.priceEndsWith ? `Du vælger · slutter på ,${String(product.priceEndsWith).padStart(2, "0")}` : "Du vælger selv beløbet"}
       </span>
     );
   return (

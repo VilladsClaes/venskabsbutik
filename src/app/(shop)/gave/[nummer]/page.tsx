@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { GiftReveal } from "@/components/gift-reveal";
 import { DriftingClouds, RisingEmojis } from "@/components/sky";
 import { db, schema as s } from "@/db";
+import { GIFT_CARD_SLUG } from "@/lib/gift-card";
 import { safeEqual } from "@/lib/tokens";
 
 export const metadata: Metadata = { title: "Du har fået en gave! 🎁", robots: { index: false } };
@@ -15,7 +16,7 @@ export default async function GiftPage({ params, searchParams }: PageProps<"/gav
     where: eq(s.orders.orderNumber, decodeURIComponent(nummer)),
     with: {
       customer: { columns: { name: true, nickname: true } },
-      items: { with: { product: { columns: { emoji: true } } } },
+      items: { with: { product: { columns: { emoji: true, slug: true } } } },
     },
   });
   if (!order || !order.isGift || !safeEqual(g, order.giftToken)) notFound();
@@ -29,10 +30,12 @@ export default async function GiftPage({ params, searchParams }: PageProps<"/gav
           recipient={order.giftRecipient ?? "dig"}
           from={order.customer.nickname || order.customer.name.split(" ")[0]}
           message={order.giftMessage}
+          giftCard={order.items.some((i) => i.product?.slug === GIFT_CARD_SLUG)}
           items={order.items.map((i) => ({
             name: i.productName,
             variant: i.variantName,
             emoji: i.product?.emoji ?? "💛",
+            value: i.product?.slug === GIFT_CARD_SLUG ? i.lineTotal : undefined,
           }))}
         />
       </div>

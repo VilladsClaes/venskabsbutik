@@ -36,6 +36,12 @@ export const seedCategories: SeedCategory[] = [
     emoji: "🌍",
     description: "Jeg gør verden lidt bedre – i dit navn.",
   },
+  {
+    slug: "gavekort",
+    name: "Gavekort",
+    emoji: "🎁",
+    description: "Giv et venskab videre – på et beløb, du selv vælger.",
+  },
 ];
 
 type Media = { kind: MediaKind; url: string; alt?: string; caption?: string; isExample?: boolean };
@@ -1399,6 +1405,51 @@ export const seedProducts: SeedProduct[] = [
         authorName: "Mette",
         emoji: "📦",
         text: "Han betalte 20,25 kr. til boksen ved gadekæret med hilsenen “Tak for bænken”. Jeg fik et skærmbillede, før jeg selv var nået hjem.",
+      },
+    ],
+  },
+  {
+    slug: "giv-et-venskab-i-gave",
+    name: "Giv et venskab i gave",
+    tagline: "Jeg kan være ven med alle",
+    headline: "Giv et venskab i gave – til en ven eller veninde",
+    summary: "Et gavekort på et valgfrit beløb til en ven eller veninde. Jeg kan være ven med alle, og især venner af venner.",
+    description:
+      "Nogle gange er det svært at finde på, hvad man skal give en ven. Et venskab passer altid, bliver aldrig for stort og kan ikke byttes. Derfor kan du nu købe et gavekort på et valgfrit beløb og give videre til en ven eller veninde.\n\nModtageren vælger selv, hvad gavekortet skal bruges på – et besøg, en bænk med sit navn, et digt, en personlig sang eller noget helt andet fra butikken. Jeg kan være ven med alle, og især venner af venner: Er modtageren allerede min ven, er der bare endnu mere venskab at give af.\n\nDu vælger også, hvilken slags gavekort der passer. Det klassiske til en ven eller veninde, det til en gammel ven du glemte at ringe til, eller det til en, du gerne vil lære bedre at kende. Gavekortet kommer som et digitalt kort med animation, som du kan sende direkte til modtageren.",
+    goodFor: [
+      "En ven eller veninde, der fortjener lidt ekstra venskab",
+      "En ven af en ven – jeg kan være ven med alle",
+      "En gammel ven, du har forsømt",
+      "En, du gerne vil lære bedre at kende",
+    ],
+    finePrint:
+      "Beløbet skal være hele kroner og mindst 10 kr. Gavekortet kan bruges på alle venskaber i butikken – modtageren skriver til Villads for at indløse det, og vi aftaler sammen, hvad beløbet skal bruges på. Der udbetales ikke kontanter, kun venskab.",
+    delivery: "Gavekortet leveres digitalt som et kort med animation, du kan sende til modtageren.",
+    emoji: "🎁",
+    color: "#ff8fab",
+    category: "gavekort",
+    priceKind: "custom",
+    price: 25000,
+    priceEndsWith: 0,
+    minPrice: 1000,
+    featured: true,
+    legacyPath: "/start",
+    variants: [
+      { name: "Til en ven" },
+      { name: "Til en veninde" },
+      { name: "Til en ven af en ven" },
+      { name: "Til en, du gerne vil være ven med" },
+      { name: "Til en gammel ven, du glemte at ringe til" },
+      { name: "Til en, der er flyttet til København" },
+      { name: "Til en, der har alt – undtagen en ven" },
+      { name: "Til en, der fortjener lidt venskab" },
+    ],
+    media: [img("giv-et-venskab-i-gave.jpg", "Villads hilser på en ven")],
+    sampleTestimonials: [
+      {
+        authorName: "Mikkel",
+        emoji: "🎁",
+        text: "Jeg gav min veninde et gavekort på 300 kr. Hun valgte en bænk med sit navn og et digt. Det er den bedste gave, jeg har givet.",
       },
     ],
   },
