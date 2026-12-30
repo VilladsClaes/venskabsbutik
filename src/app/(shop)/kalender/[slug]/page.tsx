@@ -11,6 +11,8 @@ import { eventUrl, googleAddLink, outlookAddLink } from "@/lib/calendar/ics";
 import { formatMoment } from "@/lib/event-text";
 import { checkDeadlinesSoon, effectiveDeadline, formatEventTime, getEventBySlug } from "@/lib/events";
 import { formatKr } from "@/lib/money";
+import { socialMetadata } from "@/lib/seo";
+import { SITE_URL } from "@/lib/site";
 import { ATTACHMENT_LABELS } from "@/lib/upload";
 
 export const dynamic = "force-dynamic";
@@ -19,11 +21,20 @@ export async function generateMetadata({ params }: PageProps<"/kalender/[slug]">
   const { slug } = await params;
   const e = await getEventBySlug(slug);
   if (!e) return {};
+  const when = formatEventTime(e.startsAt, e.endsAt);
+  const description = e.summary || `Kom med til ${e.title} med Villads.`;
   return {
-    title: `${e.title} – ${formatEventTime(e.startsAt, e.endsAt)}`,
-    description: e.summary || `Kom med til ${e.title} med Villads.`,
+    title: `${e.title} – ${when}`,
+    description,
+    keywords: [e.title, "hvad skal jeg lave", "venskaber", "oplevelser", "venner", ...(e.location ? [e.location] : [])],
     alternates: { canonical: eventUrl(e.slug) },
-    openGraph: { title: `${e.emoji} ${e.title}`, description: e.summary, url: eventUrl(e.slug), type: "website" },
+    ...socialMetadata({
+      title: `${e.emoji} ${e.title}`,
+      description,
+      path: eventUrl(e.slug),
+      image: `${SITE_URL}/og/kalender/${e.slug}`,
+      imageAlt: `${e.emoji} ${e.title} – ${when}`,
+    }),
   };
 }
 
@@ -52,12 +63,16 @@ export default async function EventPage({ params }: PageProps<"/kalender/[slug]"
     "@type": "Event",
     name: event.title,
     description: event.summary,
+    url: eventUrl(event.slug),
+    image: [`${SITE_URL}/og/kalender/${event.slug}`],
+    inLanguage: "da-DK",
+    keywords: [event.title, "venskaber", "fælles oplevelser", "hvad skal jeg lave"].join(", "),
     startDate: event.startsAt.toISOString(),
     endDate: event.endsAt.toISOString(),
     eventStatus: event.status === "aflyst" ? "https://schema.org/EventCancelled" : "https://schema.org/EventScheduled",
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     ...(event.location ? { location: { "@type": "Place", name: event.location, address: event.location } } : {}),
-    organizer: { "@type": "Person", name: "Villads Claes" },
+    organizer: { "@type": "Person", name: "Villads Claes", url: `${SITE_URL}/om-villads` },
     offers: {
       "@type": "Offer",
       price: (event.price / 100).toFixed(2),
@@ -169,7 +184,12 @@ export default async function EventPage({ params }: PageProps<"/kalender/[slug]"
               Apple / .ics
             </a>
           </div>
-          <ShareBar url={eventUrl(event.slug)} title={`${event.emoji} ${event.title}`} text={event.summary || `Kom med til ${event.title}!`} />
+          <ShareBar
+            url={eventUrl(event.slug)}
+            title={`${event.emoji} ${event.title}`}
+            text={event.summary || `Kom med til ${event.title}!`}
+            image={`${SITE_URL}/og/kalender/${event.slug}`}
+          />
         </div>
         <div className="lg:sticky lg:top-24 lg:self-start">
           {event.status === "aflyst" ? (

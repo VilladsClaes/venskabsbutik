@@ -5,10 +5,23 @@ import { DriftingClouds, Sun } from "@/components/sky";
 import { formatKr, priceCode } from "@/lib/money";
 import { getPaymentConfig, METHOD_INFO } from "@/lib/payments";
 import { getSettings, getShopProducts } from "@/lib/queries";
+import { KEYWORDS, socialMetadata } from "@/lib/seo";
+
+const TITLE = "Sådan betaler du – priser og varenumre";
+const DESCRIPTION = "Du køber, når du åbner MobilePay og sender beløbet. Prisen er også varenummeret! Se priser på gaveideer, gavekort og venskaber.";
 
 export const metadata: Metadata = {
-  title: "Sådan betaler du – priser og varenumre",
-  description: "Du køber, når du åbner MobilePay og sender beløbet. Prisen er også varenummeret!",
+  title: TITLE,
+  description: DESCRIPTION,
+  keywords: ["priser", "MobilePay", "gavekort", ...KEYWORDS],
+  alternates: { canonical: "/priser" },
+  ...socialMetadata({
+    title: TITLE,
+    description: DESCRIPTION,
+    path: "/priser",
+    image: "/og/priser",
+    imageAlt: "Sådan betaler du – priser og varenumre",
+  }),
 };
 
 export default async function PricesPage() {

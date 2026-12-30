@@ -5,6 +5,7 @@ import { Reveal } from "@/components/reveal";
 import { DriftingClouds, Sun } from "@/components/sky";
 import { getPaymentConfig, paypalLink } from "@/lib/payments";
 import { getSettings } from "@/lib/queries";
+import { KEYWORDS, socialMetadata } from "@/lib/seo";
 import {
   breakEvenMonth,
   formatDuration,
@@ -15,10 +16,22 @@ import {
   type SubscriptionMethod,
 } from "@/lib/subscription";
 
+const TITLE = "Venskabsabonnementet – bevis venskabet, og prisen falder";
+const DESCRIPTION =
+  "Vælg om du er nær ven, gammel skolekammerat, fest-ven eller familie. Start på 79 kr. om måneden, og skriv et minde for hvert trin ned ad stigen.";
+
 export const metadata: Metadata = {
-  title: "Venskabsabonnementet – bevis venskabet, og prisen falder",
-  description:
-    "Vælg om du er nær ven, gammel skolekammerat, fest-ven eller familie. Start på 79 kr. om måneden, og skriv et minde for hvert trin ned ad stigen.",
+  title: TITLE,
+  description: DESCRIPTION,
+  keywords: [...KEYWORDS, "venskabsabonnement", "abonnement"],
+  alternates: { canonical: "/abonnement" },
+  ...socialMetadata({
+    title: TITLE,
+    description: DESCRIPTION,
+    path: "/abonnement",
+    image: "/og/abonnement",
+    imageAlt: "Venskabsabonnementet – bevis venskabet, og prisen falder",
+  }),
 };
 
 /** Lille trappediagram: en søjle pr. venskabsår, den sidste under nul */

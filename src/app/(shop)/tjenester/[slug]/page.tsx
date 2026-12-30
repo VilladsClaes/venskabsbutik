@@ -16,6 +16,7 @@ import { checkDeadlinesSoon } from "@/lib/events";
 import { DAILY_BONUS_SLUG, pickDaily } from "@/lib/daily";
 import { experienceFor } from "@/lib/experience-list";
 import { getProductBySlug, getShopProducts } from "@/lib/queries";
+import { socialMetadata } from "@/lib/seo";
 import { SITE_URL } from "@/lib/site";
 
 const SITE = SITE_URL;
@@ -31,13 +32,18 @@ export async function generateMetadata({ params }: PageProps<"/tjenester/[slug]"
   if (!p) return {};
   const url = `${SITE}/tjenester/${p.slug}`;
   const { low } = lowestPrice(p);
-  const image = { url: `${SITE}/og/${p.slug}`, width: 1200, height: 630, alt: `${p.name} – ${p.tagline}` };
   return {
     title: `${p.name} – ${p.tagline}`,
     description: p.summary,
+    keywords: [p.name, p.tagline, p.category?.name ?? "", "gaveideer", "venskaber", "venner", "køb et venskab"].filter(Boolean),
     alternates: { canonical: url },
-    openGraph: { title: `${p.emoji} ${p.name}`, description: p.summary, url, type: "website", images: [image] },
-    twitter: { card: "summary_large_image", title: `${p.emoji} ${p.name}`, description: p.summary, images: [image.url] },
+    ...socialMetadata({
+      title: `${p.emoji} ${p.name}`,
+      description: p.summary,
+      path: url,
+      image: `${SITE}/og/${p.slug}`,
+      imageAlt: `${p.name} – ${p.tagline}`,
+    }),
     other: { "product:price:amount": (low / 100).toFixed(2), "product:price:currency": "DKK" },
   };
 }
@@ -74,7 +80,7 @@ export default async function ProductPage({ params }: PageProps<"/tjenester/[slu
     name: product.name,
     description: product.summary,
     url,
-    image: [`${SITE}/og/${product.slug}`, ...(photo ? [`${SITE}${photo}`] : [])],
+    image: [`${SITE}/og/${product.slug}`, ...(photo ? [/^https?:\/\//.test(photo) ? photo : `${SITE}${photo}`] : [])],
     sku: product.slug,
     brand: { "@type": "Brand", name: "Venskabsbutikken" },
     category: product.category?.name,
@@ -222,6 +228,11 @@ export default async function ProductPage({ params }: PageProps<"/tjenester/[slu
                   </li>
                 ))}
               </ul>
+              <p className="mt-4 text-sm font-bold">
+                <Link href="/gaveideer" className="underline">
+                  Flere gaveideer →
+                </Link>
+              </p>
             </Reveal>
           )}
           {product.finePrint && (

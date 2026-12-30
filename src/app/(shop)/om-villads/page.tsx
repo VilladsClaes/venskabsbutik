@@ -4,10 +4,23 @@ import Link from "next/link";
 import { Reveal } from "@/components/reveal";
 import { DriftingClouds, Sun } from "@/components/sky";
 import { getSettings } from "@/lib/queries";
+import { KEYWORDS, socialMetadata } from "@/lib/seo";
+
+const TITLE = "Om Villads – lær mig at kende";
+const DESCRIPTION = "Hvem er Villads Claes? Lærerstuderende, forfatter og professionel ven i Aarhus. Lær mig at kende, inden du bliver min ven.";
 
 export const metadata: Metadata = {
-  title: "Om Villads – lær mig at kende",
-  description: "Hvem er jeg? Lær mig at kende, inden du bliver min ven.",
+  title: TITLE,
+  description: DESCRIPTION,
+  keywords: ["Villads Claes", "om Villads", ...KEYWORDS],
+  alternates: { canonical: "/om-villads" },
+  ...socialMetadata({
+    title: TITLE,
+    description: DESCRIPTION,
+    path: "/om-villads",
+    image: "/og/om-villads",
+    imageAlt: "Om Villads Claes – lær mig at kende",
+  }),
 };
 
 const LINKS = [

@@ -7,12 +7,26 @@ import { Reveal } from "@/components/reveal";
 import { buildMonth, monthKey, parseMonth, shiftMonth } from "@/lib/calendar-month";
 import { formatEventTime, getUpcomingEvents } from "@/lib/events";
 import { formatKr } from "@/lib/money";
+import { KEYWORDS, socialMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
+const TITLE = "Kalender – hvad skal jeg lave? Kom med til events";
+const DESCRIPTION =
+  "Se hvornår Villads er ledig, og køb adgang til events: fødselsdage, bow combat, paintball, gyserfilm, cykelture og picnic. Fælles oplevelser og nye venner.";
+
 export const metadata: Metadata = {
-  title: "Min kalender",
-  description: "Se hvornår Villads er ledig, og køb dig adgang til events: fødselsdage, bow combat, paintball, gyserfilm og cykelture.",
+  title: TITLE,
+  description: DESCRIPTION,
+  keywords: [...KEYWORDS, "events", "fælles oplevelser"],
+  alternates: { canonical: "/kalender" },
+  ...socialMetadata({
+    title: TITLE,
+    description: DESCRIPTION,
+    path: "/kalender",
+    image: "/og/kalender",
+    imageAlt: "Kalender – hvad skal jeg lave? Kom med til events med Villads",
+  }),
 };
 
 export default async function CalendarPage({ searchParams }: PageProps<"/kalender">) {

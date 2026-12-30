@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Delingsbillederne (/og/<slug>) læser skrifttypen og produktfotos fra disken.
+  // Delingsbillederne (/og/... og /og/kalender/...) læser skrifttypen og fotos fra disken.
   // På Vercel skal de filer eksplicit med i serverfunktionen.
   outputFileTracingIncludes: {
-    "/og/*": ["./assets/**/*", "./public/images/products/**/*"],
+    "/og/*": ["./assets/**/*", "./public/images/**/*"],
+    "/og/kalender/*": ["./assets/**/*", "./public/images/**/*"],
   },
   experimental: {
     // Billeder formindskes i browseren før upload; Vercel tillader højst 4,5 MB pr. forespørgsel

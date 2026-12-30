@@ -3,10 +3,24 @@ import Link from "next/link";
 import { Reveal } from "@/components/reveal";
 import { DriftingClouds, Rainbow, RisingEmojis } from "@/components/sky";
 import { EXPERIENCES } from "@/lib/experience-list";
+import { KEYWORDS, socialMetadata } from "@/lib/seo";
+
+const TITLE = "Oplevelser – se venskaberne leve";
+const DESCRIPTION =
+  "Bænkekortet, himmelglobussen, tankemåleren og meget mere: se venskaberne leve. Oplevelser, der giver livsindhold og gode stunder med venner.";
 
 export const metadata: Metadata = {
-  title: "Oplevelser – kort, globus og tællere",
-  description: "Bænkekortet, himmelglobussen, tankemåleren og meget mere: se venskaberne leve.",
+  title: TITLE,
+  description: DESCRIPTION,
+  keywords: KEYWORDS,
+  alternates: { canonical: "/oplevelser" },
+  ...socialMetadata({
+    title: TITLE,
+    description: DESCRIPTION,
+    path: "/oplevelser",
+    image: "/og/oplevelser",
+    imageAlt: "Oplevelser – se venskaberne leve",
+  }),
 };
 
 export default function ExperiencesPage() {
