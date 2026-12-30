@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { createOrder } from "@/app/actions";
 import type { PaymentMethod } from "@/db/schema";
+import { GIFT_CARD_SLUG } from "@/lib/gift-card";
 import { formatKr } from "@/lib/money";
 import { METHOD_INFO, STRIPE_MIN_OERE } from "@/lib/payments";
 import { useCart } from "./cart";
@@ -54,6 +55,9 @@ export function Checkout({
   );
   const total = priced.reduce((n, p) => n + (p.missing ? 0 : p.unit * p.line.quantity), 0);
   const hasMissing = priced.some((p) => p.missing);
+  // Et gavekort er altid en gave, så gavetilstanden slås automatisk til
+  const hasGiftCard = lines.some((l) => l.slug === GIFT_CARD_SLUG);
+  const giftOn = gift.enabled || hasGiftCard;
 
   if (!ready) return <p className="py-20 text-center text-2xl">⏳</p>;
 
@@ -76,7 +80,7 @@ export function Checkout({
       const res = await createOrder({
         customer,
         note,
-        gift,
+        gift: { ...gift, enabled: giftOn },
         payment: { method, barterOffer, cryptoCoin },
         website: "",
         items: lines.map((l) => ({
@@ -229,20 +233,23 @@ export function Checkout({
           </label>
         </div>
 
-        <div className={`card space-y-3 p-5 transition ${gift.enabled ? "bg-[#ffe5ec]" : ""}`}>
+        <div className={`card space-y-3 p-5 transition ${giftOn ? "bg-[#ffe5ec]" : ""}`}>
           <label className="flex cursor-pointer items-center gap-3">
             <input
               type="checkbox"
               className="h-5 w-5 accent-coral"
-              checked={gift.enabled}
+              checked={giftOn}
+              disabled={hasGiftCard}
               onChange={(e) => setGift((g) => ({ ...g, enabled: e.target.checked }))}
             />
             <span className="font-display text-xl font-bold">🎁 Det er en gave</span>
           </label>
-          {gift.enabled && (
+          {giftOn && (
             <div className="animate-pop-in space-y-3">
               <p className="text-sm text-ink-soft">
-                Du får et digitalt gavekort med animation, som du kan sende til modtageren. Der står ingen priser på det.
+                {hasGiftCard
+                  ? "Gavekortet bliver et digitalt kort med animation, som du kan sende til modtageren. Der står ingen pris på det."
+                  : "Du får et digitalt gavekort med animation, som du kan sende til modtageren. Der står ingen priser på det."}
               </p>
               <label className="block">
                 <span className="text-sm font-bold">Til hvem? <span className="text-coral">*</span></span>

@@ -9,6 +9,7 @@ import { z } from "zod";
 import { db, schema as s } from "@/db";
 import { DAILY_BONUS_SLUG, pickDaily } from "@/lib/daily";
 import { button, esc, layout, send, sendOrderEmails } from "@/lib/email";
+import { GIFT_CARD_SLUG } from "@/lib/gift-card";
 import { SITE_URL } from "@/lib/site";
 import { FRIEND_TYPE_INFO, formatMonthly, SUBSCRIPTION_METHODS, tierForProofs } from "@/lib/subscription";
 import { cryptoAmount, cryptoRateDkk, getPaymentConfig, STRIPE_MIN_OERE } from "@/lib/payments";
@@ -88,6 +89,8 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
     with: { variants: true, questions: true },
   });
   const byId = new Map(products.map((p) => [p.id, p]));
+  if (products.some((p) => p.slug === GIFT_CARD_SLUG) && (!gift?.enabled || !gift.recipient))
+    return { ok: false, error: "Skriv navnet på den, gavekortet er til" };
 
   const lines: Omit<typeof s.orderItems.$inferInsert, "orderId">[] = [];
   for (const item of items) {

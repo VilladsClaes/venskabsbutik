@@ -7,6 +7,7 @@ import { SurpriseWheel } from "@/components/surprise-wheel";
 import { YouTube } from "@/components/youtube";
 import { DAILY_BONUS_SLUG, pickDaily } from "@/lib/daily";
 import { EXPERIENCES } from "@/lib/experience-list";
+import { GIFT_CARD_SLUG } from "@/lib/gift-card";
 import { getCategories, getPublishedTestimonials, getSettings, getShopProducts, getShopStats } from "@/lib/queries";
 
 export default async function HomePage() {
@@ -83,6 +84,42 @@ export default async function HomePage() {
             ))}
           </dl>
         </div>
+      </section>
+
+      {/* GAVEKORT */}
+      <section className="mx-auto max-w-6xl px-4 pt-16">
+        <Reveal className="card relative grid overflow-hidden bg-[#ffe5ec] md:grid-cols-[1fr_1.05fr]">
+          <div className="relative aspect-[4/3] border-b-[3px] border-ink md:aspect-auto md:min-h-[360px] md:border-b-0 md:border-r-[3px]">
+            <Image
+              src="/images/products/giv-et-venskab-i-gave.jpg"
+              alt="Villads hilser på en ven"
+              fill
+              sizes="(max-width: 768px) 100vw, 50vw"
+              className="object-cover object-[50%_35%]"
+            />
+            <span className="absolute left-4 top-4 rotate-[-3deg] rounded-full border-[3px] border-ink bg-sun px-4 py-1 font-display font-bold shadow-[0_4px_0_0_#2b2d42]">
+              🎁 Nyhed
+            </span>
+          </div>
+          <div className="flex flex-col justify-center p-6 sm:p-9">
+            <p className="font-display text-lg font-semibold text-coral">Til venner, veninder og venner af venner</p>
+            <h2 className="mt-1 text-4xl font-bold leading-tight sm:text-5xl">Giv et venskab i gave</h2>
+            <p className="mt-3 text-lg font-semibold">
+              Køb et gavekort på et valgfrit beløb, og giv det til en ven eller veninde. Jeg kan være ven med alle – og især venner
+              af venner.
+            </p>
+            <p className="mt-2 text-ink-soft">
+              Vælg mellem finurlige gavekort: til den gamle ven, du glemte at ringe til, til en, du gerne vil lære bedre at kende, eller
+              til en, der har alt undtagen en ven.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Link href={`/tjenester/${GIFT_CARD_SLUG}`} className="btn btn-coral text-lg">
+                Køb et gavekort 🎁
+              </Link>
+              <span className="text-sm font-semibold text-ink-soft">Fra 10 kr. – du vælger selv beløbet</span>
+            </div>
+          </div>
+        </Reveal>
       </section>
 
       {/* VIDEO */}
@@ -194,7 +231,7 @@ export default async function HomePage() {
         <Reveal>
           <h2 className="text-center text-4xl font-bold sm:text-5xl">Hvilken slags ven har du brug for?</h2>
         </Reveal>
-        <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+        <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((c, i) => {
             const n = products.filter((p) => p.categoryId === c.id).length;
             return (
