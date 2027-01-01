@@ -167,6 +167,11 @@ export const customers = sqliteTable(
     insightToken: text("insight_token"),
     insightCreatedAt: integer("insight_created_at", { mode: "timestamp" }),
     insightViewedAt: integer("insight_viewed_at", { mode: "timestamp" }),
+    /** Hash af vennens egen pinkode eller kodeord (scrypt:v1:<salt>:<hash>) – sættes ved første besøg */
+    friendPasscodeHash: text("friend_passcode_hash"),
+    friendPasscodeSetAt: integer("friend_passcode_set_at", { mode: "timestamp" }),
+    /** Tælles op ved nulstilling, kodeskift eller nyt/lukket link, så gamle sessioner udløber */
+    friendPasscodeVersion: integer("friend_passcode_version").notNull().default(0),
     ...timestamps,
   },
   (t) => [
@@ -728,6 +733,25 @@ export const loginAttempts = sqliteTable(
       .default(sql`(unixepoch())`),
   },
   (t) => [index("login_attempts_ip_idx").on(t.ipHash, t.createdAt), index("login_attempts_created_idx").on(t.createdAt)],
+);
+
+/** Mislykkede forsøg på at låse en vens personlige side op – til rate limiting */
+export const friendPasscodeAttempts = sqliteTable(
+  "friend_passcode_attempts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    ipHash: text("ip_hash").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [
+    index("friend_passcode_attempts_customer_idx").on(t.customerId, t.createdAt),
+    index("friend_passcode_attempts_ip_idx").on(t.customerId, t.ipHash, t.createdAt),
+  ],
 );
 
 export const categoriesRelations = relations(categories, ({ many }) => ({

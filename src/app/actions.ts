@@ -378,7 +378,14 @@ const subscriptionSchema = z.object({
   website: z.string().max(0).optional(),
 });
 
-export type SubscriptionState = { ok?: boolean; error?: string; price?: number; tierName?: string; pagePath?: string };
+export type SubscriptionState = {
+  ok?: boolean;
+  error?: string;
+  price?: number;
+  tierName?: string;
+  pagePath?: string;
+  sentByEmail?: boolean;
+};
 
 export async function subscribeFriendship(_prev: SubscriptionState, form: FormData): Promise<SubscriptionState> {
   const parsed = subscriptionSchema.safeParse(Object.fromEntries(form));
@@ -436,8 +443,8 @@ export async function subscribeFriendship(_prev: SubscriptionState, form: FormDa
       layout(
         `Velkommen, ${first}! 🎉`,
         `<p>Du er her som <b>${type.emoji} ${esc(type.label)}</b> og starter på trinnet <b>${tier.emoji} ${esc(tier.name)}</b> til <b>${formatMonthly(tier.price)}</b> om måneden.</p>
-        <p>Din side er klar: der kan du se, hvad du har købt, vores fælles minder og hvad vi har sammen.</p>
-        <p>Hvert trin ned ad stigen kræver, at du skriver et minde på din side. Jeg vurderer det i Livets væv, og når det er godkendt, falder prisen 10 kr.</p>
+        <p>Din side er klar: der kan du se, hvad du har købt, vores fælles venskabstidslinje og hvad vi har sammen. Første gang du åbner linket, vælger du din egen pinkode eller kodeord.</p>
+        <p>Med abonnementet kan du selv tilføje minder til vores fælles tidslinje. Hvert minde jeg godkender i Livets væv giver et trin ned ad stigen – så falder prisen 10 kr.</p>
         ${button(pageUrl, "Åbn min side")}`,
       ),
     );
@@ -453,5 +460,11 @@ export async function subscribeFriendship(_prev: SubscriptionState, form: FormDa
         ),
       );
   });
-  return { ok: true, price: tier.price, tierName: tier.name, pagePath: `/vores-venskab/${token}` };
+  return {
+    ok: true,
+    price: tier.price,
+    tierName: tier.name,
+    pagePath: existing ? undefined : `/vores-venskab/${token}`,
+    sentByEmail: Boolean(existing),
+  };
 }

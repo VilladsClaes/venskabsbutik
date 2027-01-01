@@ -9,6 +9,24 @@ async function insightCustomerId(token: string) {
   return c?.id ?? null;
 }
 
+/** Letvægtsopslag til kode-skærmen – læser aldrig krypterede arkivfelter */
+export async function getFriendGateInfo(token: string) {
+  if (!/^[A-Za-z0-9_-]{32,}$/.test(token)) return null;
+  const c = await db.query.customers.findFirst({
+    where: eq(s.customers.insightToken, token),
+    columns: {
+      id: true,
+      name: true,
+      nickname: true,
+      relation: true,
+      friendPasscodeHash: true,
+      friendPasscodeSetAt: true,
+      friendPasscodeVersion: true,
+    },
+  });
+  return c ?? null;
+}
+
 /**
  * Alt butikken har gemt om én person – det de har ret til at se og tage med sig (GDPR art. 15 og 20).
  * Kun hemmelige nøgler og rent tekniske felter er udeladt; noter og betragtninger er med.

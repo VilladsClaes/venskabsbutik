@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { after } from "next/server";
 import { ArchiveConversations } from "@/components/archive-conversations";
 import { ArchiveStats } from "@/components/archive-stats";
+import { FriendPasscodeGate } from "@/components/friend-passcode-gate";
+import { FriendPasscodeSettings, LockFriendPageButton } from "@/components/friend-passcode-settings";
 import { ProofMemoryForm } from "@/components/proof-memory-form";
 import { loadInsightConversationAction } from "./actions";
 import { LifeTimeline } from "@/components/life-timeline";
 import { PrintButton } from "@/components/print-button";
 import { db, schema as s } from "@/db";
-import { getInsight } from "@/lib/insight";
+import { hasFriendAccess } from "@/lib/friend-auth";
+import { getFriendGateInfo, getInsight } from "@/lib/insight";
 import {
   activeSpan,
   ageAtDate,
@@ -44,9 +48,29 @@ export const metadata: Metadata = {
 
 export default async function OurFriendshipPage({ params }: PageProps<"/vores-venskab/[token]">) {
   const { token } = await params;
+  const gate = await getFriendGateInfo(token);
+  if (!gate) notFound();
+  const access = await hasFriendAccess(gate);
+  if (!access.granted) {
+    const settings = await getSettings();
+    const rel = gate.relation ? RELATION_INFO[gate.relation] : RELATION_INFO.andet;
+    const firstName = (gate.nickname || gate.name).split(" ")[0];
+    return (
+      <FriendPasscodeGate
+        token={token}
+        firstName={firstName}
+        emoji={rel.emoji}
+        hasPasscode={Boolean(gate.friendPasscodeHash)}
+        contactEmail={settings.contactEmail ?? "villadsclaes@gmail.com"}
+      />
+    );
+  }
+
   const c = await getInsight(token);
   if (!c) notFound();
-  after(() => db.update(s.customers).set({ insightViewedAt: new Date() }).where(eq(s.customers.id, c.id)));
+  if (!access.viaAdmin) {
+    after(() => db.update(s.customers).set({ insightViewedAt: new Date() }).where(eq(s.customers.id, c.id)));
+  }
 
   const [settings, letters, subscription, proofs] = await Promise.all([
     getSettings(),
@@ -82,14 +106,27 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-12">
+      {access.viaAdmin && (
+        <p className="rounded-xl border-2 border-dashed border-ink bg-white p-3 text-center text-sm font-semibold">
+          👀 Admin-forhåndsvisning:{" "}
+          {gate.friendPasscodeHash
+            ? `${firstName} har sat en kode på sin side.`
+            : `${firstName} har ikke sat en kode endnu – den vælges ved første besøg.`}
+        </p>
+      )}
       <header className="space-y-2 text-center">
         <p className="text-5xl" aria-hidden="true">
           {rel.emoji}
         </p>
         <h1 className="text-4xl font-bold sm:text-5xl">Hej {firstName}, her er vores venskab</h1>
         <p className="text-lg text-ink-soft">
-          Det her er alt, hvad jeg har skrevet ned om dig og os. Det er dit, og du må se det hele.
+          Her er vores fælles venskabstidslinje og alt, hvad jeg har skrevet ned om dig og os. Det er dit, og du må se det hele.
         </p>
+        {!access.viaAdmin && (
+          <div className="pt-1">
+            <LockFriendPageButton token={token} />
+          </div>
+        )}
       </header>
 
       {ourYears.length > 0 && (
@@ -136,8 +173,8 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
                 : `Dit kendskab til mig rækker til trin ${subMaxTier.year} (${subMaxTier.name}). Skriv et minde for at komme videre.`}
             </p>
           )}
-          <div className="rounded-2xl border-[3px] border-ink bg-white p-4">
-            <h3 className="font-display text-xl font-bold">Bevis venskabet med et minde 🧶</h3>
+          <div id="tilfoej-minde" className="scroll-mt-24 rounded-2xl border-[3px] border-ink bg-white p-4">
+            <h3 className="font-display text-xl font-bold">Tilføj et minde til vores fælles tidslinje 🧶</h3>
             <p className="mb-3 text-sm text-ink-soft">
               Hvert godkendt minde giver ét trin ned ad stigen. Mindet gemmes i vores fælles interaktioner og vises her
               på siden.
@@ -152,7 +189,14 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
       )}
 
       <section className="card space-y-3 p-5">
-        <h2 className="text-2xl font-bold">Dig i mit liv{span && <span className="text-ink-soft"> · {span}</span>}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-2xl font-bold">Vores fælles tidslinje{span && <span className="text-ink-soft"> · {span}</span>}</h2>
+          {subscription?.status === "aktiv" && (
+            <a href="#tilfoej-minde" className="btn btn-sun !px-3 !py-1.5 text-sm">
+              ➕ Tilføj et minde til tidslinjen
+            </a>
+          )}
+        </div>
         <LifeTimeline
           periods={c.periods}
           moments={moments}
@@ -235,6 +279,21 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
         </section>
       )}
 
+      {subscription?.status !== "aktiv" && (
+        <section className="card flex flex-wrap items-center justify-between gap-4 bg-mint/25 p-5">
+          <div className="space-y-1">
+            <h2 className="text-xl font-bold">Vil du også tilføje minder til vores tidslinje? 🧶</h2>
+            <p className="text-sm text-ink-soft">
+              Med et venskabsabonnement kan du selv skrive minder ind på vores fælles tidslinje – og prisen falder, hver
+              gang jeg godkender et minde i Livets væv.
+            </p>
+          </div>
+          <Link href="/abonnement" className="btn btn-coral">
+            Se venskabsabonnementet →
+          </Link>
+        </section>
+      )}
+
       {c.orders.length > 0 && (
         <section className="card space-y-3 p-5">
           <h2 className="text-2xl font-bold">Det du har købt i butikken</h2>
@@ -288,8 +347,9 @@ export default async function OurFriendshipPage({ params }: PageProps<"/vores-ve
           <PrintButton />
         </div>
         <p className="text-xs text-ink-soft">
-          Linket er personligt. Del det kun, hvis du vil have, at andre skal se det.
+          Linket er personligt og beskyttet med din pinkode eller dit kodeord.
         </p>
+        {!access.viaAdmin && <FriendPasscodeSettings token={token} />}
       </section>
     </div>
   );

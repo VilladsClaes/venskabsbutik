@@ -296,12 +296,31 @@ export async function deleteInteraction(id: number) {
   refresh();
 }
 
-/** Nyt indsigtslink – et eventuelt gammelt link holder op med at virke */
+/** Nyt indsigtslink – et eventuelt gammelt link holder op med at virke, og gamle sessioner udløber */
 export async function createInsightLink(customerId: number) {
   await requireAdmin();
   await db
     .update(s.customers)
-    .set({ insightToken: randomBytes(24).toString("base64url"), insightCreatedAt: new Date(), insightViewedAt: null })
+    .set({
+      insightToken: randomBytes(24).toString("base64url"),
+      insightCreatedAt: new Date(),
+      insightViewedAt: null,
+      friendPasscodeVersion: sql`${s.customers.friendPasscodeVersion} + 1`,
+    })
+    .where(eq(s.customers.id, customerId));
+  refresh();
+}
+
+/** Nulstiller vennens pinkode/kodeord, så de kan vælge en ny næste gang de besøger siden */
+export async function resetFriendPasscode(customerId: number) {
+  await requireAdmin();
+  await db
+    .update(s.customers)
+    .set({
+      friendPasscodeHash: null,
+      friendPasscodeSetAt: null,
+      friendPasscodeVersion: sql`${s.customers.friendPasscodeVersion} + 1`,
+    })
     .where(eq(s.customers.id, customerId));
   refresh();
 }
@@ -348,7 +367,14 @@ export async function revokeInsightLink(customerId: number) {
   await requireAdmin();
   await db
     .update(s.customers)
-    .set({ insightToken: null, insightCreatedAt: null, insightViewedAt: null })
+    .set({
+      insightToken: null,
+      insightCreatedAt: null,
+      insightViewedAt: null,
+      friendPasscodeHash: null,
+      friendPasscodeSetAt: null,
+      friendPasscodeVersion: sql`${s.customers.friendPasscodeVersion} + 1`,
+    })
     .where(eq(s.customers.id, customerId));
   refresh();
 }

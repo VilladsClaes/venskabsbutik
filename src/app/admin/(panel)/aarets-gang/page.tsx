@@ -140,6 +140,13 @@ export default async function YearPage({ searchParams }: PageProps<"/admin/aaret
               </form>
               {url ? (
                 <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className="text-sm"
+                    title={p.friendPasscodeHash ? "Kode er opsat" : "Ingen kode sat endnu – vælges ved første besøg"}
+                    aria-label={p.friendPasscodeHash ? "Kode er opsat" : "Ingen kode sat endnu"}
+                  >
+                    {p.friendPasscodeHash ? "🔒" : "🔓"}
+                  </span>
                   <a href={url} target="_blank" className="text-sm font-semibold underline">
                     Se {p.name.split(" ")[0]}s {year} ↗
                   </a>

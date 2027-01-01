@@ -1,18 +1,28 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { submitProofMemory, type ProofMemoryState } from "@/app/(shop)/vores-venskab/[token]/actions";
 import { INTERACTION_INFO } from "@/lib/life-archive";
 
 /** Vennen skriver et minde ind i interaktionerne; Villads vurderer det i Livets væv */
 export function ProofMemoryForm({ token }: { token: string }) {
+  const [formKey, setFormKey] = useState(0);
+  return <ProofMemoryFormFields key={formKey} token={token} onReset={() => setFormKey((k) => k + 1)} />;
+}
+
+function ProofMemoryFormFields({ token, onReset }: { token: string; onReset: () => void }) {
   const [state, action, pending] = useActionState<ProofMemoryState, FormData>(submitProofMemory.bind(null, token), {});
 
   if (state.ok)
     return (
-      <div className="rounded-2xl border-[3px] border-ink bg-mint/50 p-4">
-        <p className="font-bold">Tak! Dit minde ligger nu til vurdering i Livets væv. 🧶</p>
-        <p className="mt-1 text-sm">Når jeg godkender det, rykker du et trin ned ad stigen – og prisen falder.</p>
+      <div className="space-y-3 rounded-2xl border-[3px] border-ink bg-mint/50 p-4">
+        <div>
+          <p className="font-bold">Tak! Dit minde står nu på vores fælles tidslinje og venter på vurdering i Livets væv. 🧶</p>
+          <p className="mt-1 text-sm">Når jeg godkender det, rykker du et trin ned ad stigen – og prisen falder.</p>
+        </div>
+        <button type="button" onClick={onReset} className="btn btn-white !px-3 !py-1.5 text-sm">
+          ➕ Tilføj endnu et minde
+        </button>
       </div>
     );
 

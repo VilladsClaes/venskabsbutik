@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
+import { FriendPasscodeGate } from "@/components/friend-passcode-gate";
 import { RisingEmojis } from "@/components/sky";
 import { db, schema as s } from "@/db";
 import { isAdmin } from "@/lib/auth";
-import { getInsight } from "@/lib/insight";
+import { hasFriendAccess } from "@/lib/friend-auth";
+import { getFriendGateInfo, getInsight } from "@/lib/insight";
 import { formatFuzzyDate, INTERACTION_INFO, RELATION_INFO } from "@/lib/life-archive";
+import { getSettings } from "@/lib/queries";
 import { MONTH_LETTERS, yearSummary } from "@/lib/wrapped";
 
 export const metadata: Metadata = {
@@ -19,13 +22,33 @@ export default async function WrappedPage({ params }: PageProps<"/vores-venskab/
   const { token, aar } = await params;
   const year = Number(aar);
   if (!/^\d{4}$/.test(aar)) notFound();
-  const [c, letter, admin] = await Promise.all([
-    getInsight(token),
+  const [gate, letter, admin] = await Promise.all([
+    getFriendGateInfo(token),
     db.query.yearLetters.findFirst({ where: eq(s.yearLetters.year, year) }),
     isAdmin(),
   ]);
   // Vennerne ser først året, når brevet er udgivet. Villads kan se det på forhånd
-  if (!c || (!letter?.published && !admin)) notFound();
+  if (!gate || (!letter?.published && !admin)) notFound();
+
+  const access = await hasFriendAccess(gate);
+  if (!access.granted) {
+    const settings = await getSettings();
+    const rel = gate.relation ? RELATION_INFO[gate.relation] : RELATION_INFO.andet;
+    const firstName = (gate.nickname || gate.name).split(" ")[0];
+    return (
+      <FriendPasscodeGate
+        token={token}
+        firstName={firstName}
+        emoji={rel.emoji}
+        hasPasscode={Boolean(gate.friendPasscodeHash)}
+        contactEmail={settings.contactEmail ?? "villadsclaes@gmail.com"}
+        year={year}
+      />
+    );
+  }
+
+  const c = await getInsight(token);
+  if (!c) notFound();
 
   const sm = yearSummary(year, c.interactions, c.periods);
   if (sm.moments.length === 0) notFound();

@@ -52,14 +52,19 @@ export function FriendshipSubscription({ methods }: { methods: SubscriptionMetho
           <strong>{state.tierName}</strong> til <strong>{formatMonthly(state.price ?? 0)}</strong> om måneden.
         </p>
         <p className="mt-2">
-          Hvert trin ned ad stigen kræver et godkendt minde. Skriv dit første minde på din egen side – der kan du også
-          se, hvad du har købt, og hvad vi har haft sammen.
+          Med abonnementet kan du selv tilføje minder til vores fælles venskabstidslinje – og hvert godkendt minde giver
+          et trin ned ad stigen. Første gang du åbner din personlige side, vælger du din egen pinkode eller et
+          kodeord.
         </p>
-        {state.pagePath && (
+        {state.pagePath ? (
           <Link href={state.pagePath} className="btn btn-sun mt-4">
             Åbn min side
           </Link>
-        )}
+        ) : state.sentByEmail ? (
+          <p className="mt-3 rounded-2xl bg-white/80 p-3 text-sm font-semibold">
+            ✉️ Vi har sendt linket til din personlige venneside på mail, så kun du kan åbne den og sætte din kode.
+          </p>
+        ) : null}
       </div>
     );
 
@@ -183,8 +188,8 @@ export function FriendshipSubscription({ methods }: { methods: SubscriptionMetho
           {pending ? "Et øjeblik…" : `Start abonnement til ${formatMonthly(tier.price)}/md.`}
         </button>
         <p className="text-xs text-ink-soft">
-          Din egen side oprettes med det samme. Der kan du se dine køb, vores fælles minder og skrive det første
-          minde til vurdering.
+          Din egen personlige venneside oprettes med det samme (beskyttet af en pinkode eller et kodeord, du vælger
+          første gang). Der kan du se dine køb, vores fælles tidslinje og tilføje minder.
         </p>
         <p className="text-xs text-ink-soft">
           Ingen binding. Du kan opsige, når du vil – men så starter du forfra på 79 kr., hvis du fortryder.

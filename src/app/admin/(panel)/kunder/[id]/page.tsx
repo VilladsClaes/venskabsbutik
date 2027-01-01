@@ -8,6 +8,7 @@ import {
   deleteArchivePerson,
   deleteInteraction,
   deletePeriod,
+  resetFriendPasscode,
   revokeInsightLink,
   saveCustomer,
 } from "@/app/admin/actions";
@@ -99,10 +100,11 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
 
       <section className="card flex flex-wrap items-center justify-between gap-3 bg-cream p-5">
         <div className="min-w-0 space-y-1">
-          <h2 className="text-xl font-bold">🔑 Indsigtslink</h2>
+          <h2 className="text-xl font-bold">🔑 Personlig venneside</h2>
           <p className="text-sm text-ink-soft">
-            Alt på denne side, også noter og “hvad jeg ved om dem”, kan {c.name.split(" ")[0]} se og downloade via linket.
-            Skriv kun det, du kan stå inde for.
+            Send linket til {c.name.split(" ")[0]} (fx ved årsberetning eller fødselsdag). Ved første besøg vælger{" "}
+            {c.name.split(" ")[0]} sin egen pinkode eller kodeord, før siden kan åbnes. Alt på denne side – også noter
+            og “hvad jeg ved om dem” – kan ses og downloades derinde.
           </p>
           {c.insightToken && (
             <p className="break-all text-sm">
@@ -113,14 +115,32 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/kunde
                 Oprettet {formatDate(c.insightCreatedAt)} ·{" "}
                 {c.insightViewedAt ? `sidst åbnet ${formatDate(c.insightViewedAt)}` : "ikke åbnet endnu"}
               </span>
+              <span className="block font-semibold text-ink-soft">
+                {c.friendPasscodeHash
+                  ? `🔒 Kode sat${c.friendPasscodeSetAt ? ` (${formatDate(c.friendPasscodeSetAt)})` : ""}`
+                  : "🔓 Ingen kode sat endnu – vælges ved første besøg"}
+              </span>
             </p>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
           {c.insightToken && <CopyButton value={`${SITE_URL}/vores-venskab/${c.insightToken}`} label="Kopiér link" />}
+          {c.insightToken && c.email && (
+            <a
+              className="btn btn-white"
+              href={`mailto:${c.email}?subject=${encodeURIComponent("Link til vores fælles venneside")}&body=${encodeURIComponent(`Kære ${c.name.split(" ")[0]}\n\nHer er dit link til vores fælles venskabstidslinje:\n${SITE_URL}/vores-venskab/${c.insightToken}\n\nFørste gang du åbner siden, vælger du selv en pinkode eller et kodeord.\n\nKærlig hilsen\nVillads`)}`}
+            >
+              ✉️ Send link
+            </a>
+          )}
           <form action={createInsightLink.bind(null, c.id)}>
             <button className="btn btn-sun">{c.insightToken ? "Nyt link" : "Opret link"}</button>
           </form>
+          {c.friendPasscodeHash && (
+            <form action={resetFriendPasscode.bind(null, c.id)}>
+              <button className="btn btn-white">Nulstil kode</button>
+            </form>
+          )}
           {c.insightToken && (
             <form action={revokeInsightLink.bind(null, c.id)}>
               <button className="btn btn-white">Luk link</button>

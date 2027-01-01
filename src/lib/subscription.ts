@@ -45,6 +45,7 @@ export const TIERS: SubscriptionTier[] = [
     emoji: "🤝",
     tagline: "Vi er stadig høflige over for hinanden",
     perks: [
+      "Din egen kodebeskyttede venneside med vores fælles tidslinje – hvor du selv kan tilføje minder",
       "“Vi skal ses snart!” – uden at nævne en dato",
       "Ét kaffebesøg, aftalt tre uger i forvejen",
       "Grin af dine jokes, også dem der ikke er sjove",

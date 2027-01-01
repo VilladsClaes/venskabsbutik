@@ -53,12 +53,8 @@ export default async function HomePage() {
 
         <div className="relative z-10 mx-auto flex max-w-6xl flex-col items-center px-4 pb-16 pt-16 text-center sm:pt-24">
           <Rainbow width={520} className="absolute top-6 -z-0 max-w-[110%] opacity-90 sm:top-10" />
-          <p className="relative animate-pop-in rounded-full border-[3px] border-ink bg-white px-4 py-1.5 font-display font-semibold shadow-[0_4px_0_0_#2b2d42]">
-            ✨ Nu med {products.length} forskellige venskabsfragmenter ✨
-          </p>
           <h1
-            className="relative mt-6 animate-pop-in text-5xl font-bold leading-[0.95] sm:text-7xl md:text-8xl"
-            style={{ animationDelay: "120ms" }}
+            className="relative mt-8 animate-pop-in text-5xl font-bold leading-[0.95] sm:mt-10 sm:text-7xl md:text-8xl"
           >
             Venskaber
             <br />
@@ -71,17 +67,20 @@ export default async function HomePage() {
           </h1>
           <p
             className="relative mt-8 max-w-xl animate-pop-in text-lg font-semibold sm:text-xl"
-            style={{ animationDelay: "240ms" }}
+            style={{ animationDelay: "120ms" }}
           >
             Jeg er træt af, at vi aldrig ses. Så nu kan du købe dig til mit venskab – i små, overkommelige
             bidder. Fra {cheapest / 100} kr. 💛
           </p>
           <div
             className="relative mt-8 flex animate-pop-in flex-wrap justify-center gap-3"
-            style={{ animationDelay: "360ms" }}
+            style={{ animationDelay: "240ms" }}
           >
             <Link href="/tjenester" className="btn btn-coral text-lg">
-              Find dit venskab 🎁
+              Køb en vennetjeneste 🎁
+            </Link>
+            <Link href="/abonnement" className="btn btn-sun text-lg">
+              Eller tegn abonnement på venskab 💛
             </Link>
             <a href="#video" className="btn btn-white text-lg">
               Hør mig forklare ▶
@@ -93,7 +92,7 @@ export default async function HomePage() {
               { n: stats.orders, l: "venskaber solgt", e: "🔥" },
               { n: stats.customers, l: "nye venner", e: "🤝" },
             ].map((s, i) => (
-              <div key={s.l} className="card animate-pop-in px-2 py-3" style={{ animationDelay: `${480 + i * 100}ms` }}>
+              <div key={s.l} className="card animate-pop-in px-2 py-3" style={{ animationDelay: `${360 + i * 100}ms` }}>
                 <dt className="sr-only">{s.l}</dt>
                 <dd className="font-display text-3xl font-bold">
                   <span aria-hidden="true">{s.e} </span>

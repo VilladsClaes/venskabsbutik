@@ -107,8 +107,9 @@ export default async function SubscriptionPage() {
           <p className="animate-float text-6xl" aria-hidden="true">📉</p>
           <h1 className="mt-2 text-5xl font-bold sm:text-6xl">Venskabsabonnementet</h1>
           <p className="mt-4 text-xl font-semibold">
-            Det eneste abonnement, der bliver <em>billigere</em>, hver gang du beviser venskabet. Vælg din type ven,
-            fortæl hvor længe du har kendt mig – og skriv et minde for hvert trin ned ad stigen.
+            Det eneste abonnement, der bliver <em>billigere</em>, hver gang du beviser venskabet. Du får din egen
+            kodebeskyttede venneside med vores fælles tidslinje, hvor du selv kan tilføje minder – og hvert godkendt
+            minde giver et trin ned ad stigen.
           </p>
           <a href="#tegn" className="btn btn-coral mt-6 text-lg">
             Beregn din pris ↓
@@ -121,9 +122,10 @@ export default async function SubscriptionPage() {
           <h2 className="text-3xl font-bold">Prisen falder, når du beviser venskabet 🪜</h2>
           <p className="mt-2 text-lg">
             Du vælger, om du er nær ven, gammel skolekammerat, fest-ven eller familie, og hvor længe du har kendt mig.
-            Hvert trin ned ad stigen kræver ét minde, som jeg godkender i <strong>Livets væv</strong>. Så falder
-            månedsprisen med 10 kr. På trin 9 er venskabet gratis, og på trin 10 er det <strong>rentabelt</strong>: så
-            overfører jeg 5 kr. til dig. Hver måned. Resten af livet.
+            Med abonnementet kan du selv tilføje minder til vores fælles venskabstidslinje på din personlige,
+            kodebeskyttede side. Hvert trin ned ad stigen kræver ét minde, som jeg godkender i <strong>Livets væv</strong>.
+            Så falder månedsprisen med 10 kr. På trin 9 er venskabet gratis, og på trin 10 er det <strong>rentabelt</strong>:
+            så overfører jeg 5 kr. til dig. Hver måned. Resten af livet.
           </p>
           <div className="mt-4">
             <PriceStairs />
